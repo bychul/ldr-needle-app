@@ -290,3 +290,5 @@ tr.csv-bad td { color: #ff8a7a; }
 .case-bar b { color: var(--cyan); letter-spacing: .02em; }
 .nc-field input.bad { border-color: #ff5a3c; outline-color: #ff5a3c; }
 .nc-err { color: #ff8a7a; margin-top: 4px; }
+.nc-row { align-items: end; }
+.nc-field { white-space: nowrap; }

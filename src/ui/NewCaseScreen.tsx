@@ -98,7 +98,7 @@ export function NewCaseScreen({ current, onCreate, onCancel }: { current: CaseSt
           <div className="muted small">환자 이름·등록번호는 넣지 마세요(영문/숫자/.-_ 만 허용).</div>
           <div className="nc-row">
             <label className="nc-field">Source model<input value={d.sourceModel} onChange={(e) => setD((x) => ({ ...x, sourceModel: e.target.value }))} /></label>
-            <label className="nc-field">Strength (U, {STRENGTH_RANGE_U.min}–{STRENGTH_RANGE_U.max.toFixed(2)})<input type="text" inputMode="decimal" autoComplete="off" placeholder="0.497" value={d.strength} aria-invalid={!strengthOk} className={strengthOk ? '' : 'bad'} onChange={(e) => setD((x) => ({ ...x, strength: e.target.value }))} aria-label="Source strength (U)" /></label>
+            <label className="nc-field">Strength (U)<input type="text" inputMode="decimal" autoComplete="off" placeholder="0.497" title={`${STRENGTH_RANGE_U.min}–${STRENGTH_RANGE_U.max.toFixed(2)} U`} value={d.strength} aria-invalid={!strengthOk} className={strengthOk ? '' : 'bad'} onChange={(e) => setD((x) => ({ ...x, strength: e.target.value }))} aria-label="Source strength (U)" /></label>
             <label className="nc-field">QA seeds<input type="number" min={0} max={50} value={d.qaSeeds} onChange={(e) => setD((x) => ({ ...x, qaSeeds: Number(e.target.value) }))} /></label>
           </div>
           {!strengthOk && <div className="nc-err small">Strength는 {STRENGTH_RANGE_U.min}–{STRENGTH_RANGE_U.max.toFixed(2)} U 범위의 숫자만 입력할 수 있습니다.</div>}
