@@ -1,0 +1,74 @@
+# LDR Needle Allocation — Milestone 1 prototype
+
+> **NOT FOR CLINICAL USE — PROTOTYPE.** 합성(demo) 데이터만 사용. 선량 계산 없음. VariSeed plan을 변경하지 않음.
+
+VariSeed OR plan의 needle slot(plan 번호)과 제조사 needle 번호(물리 번호)를 맵핑·추적하는 오프라인 PWA 프로토타입입니다. 기준 스펙: *Prostate LDR I-125 Needle Allocation App Dev Spec v1.1*.
+
+## 실행
+```bash
+npm install
+npm test               # Vitest: 안전 불변조건/수용 테스트 (54개)
+npm run dev            # http://localhost:5173 개발 서버 (태블릿은 --host 옵션)
+npm run build          # dist/  : PWA (manifest + service worker, 오프라인)
+npm run build:single   # dist-single/index.html : 단일 파일 미리보기
+```
+
+## 화면 구성 (VariSeed 9.0 Source Placement 화면과 유사)
+- **상단 한 줄 툴바**: ① 계획 → ② 시술 단계 표시와 전환 버튼, seed 합계 확인(✓ 46), Undo / Redo, **⋮ 메뉴**. Plan Grid가 기본 화면이고, Case & Inventory · Implant Log/Export · Audit log · 작업자 이름 · 상태 수치는 ⋮ 메뉴 안에 있음. 다른 화면에서는 `◀ Grid`로 복귀.
+- **Plan Grid**: B-K template (A a B b C c D d E e F f G × 1.0–5.5 cm), 빨간 `+` 격자.
+  각 needle 위치: **좌상단 노란 박스 = plan 일련번호** (좌상→우하 순서), **우상단 청록 박스 = seed 개수**, **원 안 = 물리 needle 번호** (미할당 `—`).
+  초기 화면은 pre-plan 순서대로 번호 붙인 needle이 이미 들어가 있어 **원 안 번호 = plan 번호**. 바뀐 slot(needle # ≠ plan #)은 주황 테두리. 이식 완료는 보라색 + 사선.
+  확대/축소: 핀치, 마우스 휠, 우상단 ＋／－／⟲ (최대 3배). **D1.0이 화면에서 고정된 기준점**이고 좌우·위쪽으로만 커짐(화면 이동 없음). 축 눈금(A…G, 1.0…5.5)은 왼쪽/아래 같은 자리에 머물고 간격만 확대에 맞춰 바뀜. 10 px 이상 움직이면 탭으로 인식하지 않음.
+- **오른쪽 패널**: 선택 slot 정보와 작업 버튼, 1/2/3 seed 탭별 needle 칩, needle 라벨 직접 입력(“Check”).
+- **Case & Inventory**: 상태별 needle/seed 합계, QA loose seed(5개, 별도) 분리 표시, needle 상태 변경(격리/손상/폐기), 현재 Extra 주문 표시. 새 케이스(Extra 주문 포함)는 ⋮ → 새 케이스 등록에서.
+- **⋮ → ＋ 새 케이스 등록**: 케이스 코드(영문/숫자/.-_ 만, 환자 이름·등록번호 금지), source model/strength, QA seed 수 입력 → 그리드에서 pre-plan 위치를 탭하고 seed 수(1–5) 선택(다시 탭하면 변경/삭제). 화면번호는 좌상→우하 순서로 자동 부여, needle # = 화면번호. Extra 주문(seed 수 × 개수)은 pre-plan 다음 번호부터 입력 순서대로. `케이스 시작…` → 현재 케이스를 지운다는 확인 후 ① 계획 단계로 시작. 입력 중인 내용은 브라우저에 임시 저장. `데모 예시`로 데모 21개 위치를 채울 수 있음.
+- **CSV 불러오기 (VariSeed)**: 새 케이스 등록 화면에서 VariSeed needle export CSV(`Needle Number, Retraction (cm), Hole Location, Number Seeds`, 열 순서 무관, BOM/CRLF 허용)를 선택 → 검토 표(번호·hole·seed·retraction, 행별 ✓/✗) → `적용`. hole은 대소문자 구분(C2.5 ≠ c2.5). CSV Needle Number를 화면번호·needle 번호로 그대로 사용하고 retraction(cm)은 mm로 저장. 중복 needle 번호/hole, 템플릿에 없는 hole, seed 수(1–6) 오류, 번호 누락(1…N)이 있으면 적용 불가. 번호가 좌상→우하 순서와 다르면 경고만 표시. 적용 후 seed 수 변경은 번호 유지, 위치 추가/삭제 시 VariSeed처럼 재번호. Extra는 기존처럼 아래 표에서 입력.
+- **Review Changes**: (현재 화면에서 숨김, 사용자 요청) 플랜 버전 비교/표 입력 기능은 코드에 남아 있음.
+- **Implant Log**: 이식 기록, seed 수지 대조(46 = 가용+할당+이식+격리+손상+폐기), CSV/JSON 내보내기.
+- **Audit**: 모든 변경(시각, 작업자, 전/후, 사유, plan 버전). Undo도 새 이벤트로 기록되며 삭제는 없음.
+
+## OR 워크플로 (역할 분담 기준)
+1. **① 계획 업데이트**: 새 US 플랜에서 플래너가 소스 위치를 바꾸면 앱에 그대로 반영(원 탭 메뉴, 드래그, 빈 + 추가). 오른쪽 위 **요약 타일**에 seed 수별 *남은 needle 수와 번호*, 플랜 위치 수가 크게 표시됨 → 시술의사에게 그대로 전달.
+2. **최종 플랜 확정 → 시술 시작**: 모든 위치에 needle이 있어야 가능. 최종 플랜(번호·hole·needle·seed)이 감사 기록에 저장되고, 편집·드래그가 잠김. 필요하면 "계획 수정으로 돌아가기"(기록됨).
+2-1. **⚓ 앵커링 니들 (고정용)**: 확정 직후 호출 패널 맨 위에 좌/우 앵커 위치가 추천값으로 표시됨(데모 pre-plan → 좌 b1.5 = 화면 11, 우 e1.5 = 화면 14). 위치 변경은 호출 패널의 좌/우 목록에서(Undo 가능, 그리드에는 표시만 — 그리드에서 끌기/탭은 옆 위치와 겹쳐 오조작이 생겨 제거), 넣은 뒤 `앵커 2개 삽입 완료 ✓`. 그리드에는 노란 링(점선 = 예정, 실선 = 삽입됨)과 ⚓L/⚓R. 번호 호출이 앵커 위치에 오면 "앵커링 니들을 먼저 빼고 …" 경고와 `⚓ 앵커 제거 ✓` 버튼이 먼저 나오고, 제거 후에야 `Implanted`가 가능(도메인에서도 차단). 앵커는 소스가 아니므로 재고에 영향 없음. 선택·삽입·제거 모두 감사 기록 + Undo 가능. *추천 규칙(추정)*: 맨 위/맨 아래 row를 제외하고 좌우 폭이 가장 넓은 row(동률이면 아래쪽 row)의 좌·우 끝 hole.
+3. **② 시술 (번호 호출)**: 오른쪽 호출 패널에 화면번호 순서대로 **Needle #(스크럽 간호사용)** 와 **위치 hole(수술의사용)** 을 크게 표시. `Implanted ✓ 다음`을 누르면 기록 후 다음 번호로 이동. ◀ ▶ 또는 원 탭으로 위치 이동. 다음 4개 순서 미리보기.
+4. **이식 중/후 추가 삽입**: 시술 단계에서도 빈 `+` → seed 수 선택 → 앞 번호 needle로 새 위치 추가. 이미 호출한 번호가 바뀌지 않도록 재번호 없이 **다음 번호**(예: 22)로 붙고, 호출 패널이 바로 그 위치로 이동. 남은 needle 타일은 시술 단계에도 표시.
+5. **이식된 위치에 추가 소스**: 이식된(보라) 원을 누르면 `Add extra needle at this implanted position` 메뉴 → seed 수 선택 → 앞 번호 needle이 같은 hole에 다음 번호로 추가. 화면에서는 원래 원의 오른쪽 아래에 겹쳐 표시. 같은 hole에 이식 안 된 needle이 있으면 추가 불가.
+
+## OR 빠른 조작 (Plan Grid, 계획 단계)
+- **원 탭 → 바로 옆 메뉴**: `Remove #n`(그 위치를 즉시 삭제, needle은 Available 복귀) / `Implanted`(누르는 즉시 이식 기록, 작업자 이름으로 감사 기록, 잘못 눌렀으면 Undo) / **교체할 seed 수 버튼**(1·2·3 seed). 버튼을 누르면 그 seed 수의 사용 가능한 needle 중 **가장 앞 번호**가 바로 들어감. seed 수가 다르면 slot의 seed 수가 바뀌고 우상단 박스가 주황색으로 표시됨(감사 기록에 남음).
+- **드래그 교체**: 장전된 needle을 끌어 다른 원 위에 놓으면 대상이 하이라이트되고, 놓는 순간 서로 교체. seed 수가 달라도 됨. 빈 원에 놓으면 이동.
+- **새 위치 추가**: 빈 `+`를 탭 → seed 수 선택 → 앞 번호 needle이 들어간 새 위치 생성(좌상단 박스 초록). needle을 빈 `+`로 드래그하면 그 위치로 이동(원래 위치는 삭제).
+- **화면번호 자동 갱신**: 위치가 추가·삭제되면 모든 plan 번호를 VariSeed처럼 좌상→우하 순서로 다시 매김. 원 안 needle 번호는 바뀌지 않고, 이전 번호는 감사 기록(`renumbered`)에 남음.
+- 모든 즉시 조작은 하단 토스트/푸터의 **Undo**로 되돌리고 **Redo**로 다시 적용할 수 있음. 둘 다 감사 기록(UNDO/REDO)에 남고, 새 편집을 하면 Redo 목록은 비워짐.
+- 오른쪽 패널(Remove 처리 선택: 격리/손상/폐기, 특정 번호 직접 선택, Swap with…)은 그대로 사용 가능.
+
+## 기본 사용 흐름
+1. **할당** (제거 후 빈 slot): 빈 원 탭 → 해당 seed 수 탭이 자동 선택, 호환 needle은 초록 테두리 → 칩 탭 → 확인 대화상자(plan vs needle 비교) → Assign.
+2. **불일치 차단**: 1-seed slot에 #18(2-seed)을 고르면 *Hard mismatch* 창이 뜨고 아무것도 바뀌지 않음.
+3. **제거**: 할당된 원 탭 → Remove allocation → 처리 선택(미이식·정상 → Available 복귀 / 격리 / 개봉·손상 / 폐기).
+4. **교체**: Replace needle → 호환 needle 칩 탭. plan 번호와 seed 수는 그대로, 원 안 번호만 바뀜.
+5. **맞교환**: Swap with… → 두 번째 원 탭. 양방향 호환성 검사, 전부 성공하거나 전부 취소.
+6. **이식 기록**: `Implanted` 한 번 탭으로 즉시 기록(2인 확인 없음, 사용자 요청). 이식된 needle은 제거·교체·이동 불가. 잘못 누른 경우 Undo(기록 남음). Lock 버튼은 현재 화면에서 제거됨(코드에는 남아 있음).
+7. **플랜 변경(시나리오 C/E)**: TPS에서 승인·재출력된 plan을 Review Changes 표에 입력 → 새 버전(DRAFT) 생성. hole 기준으로 기존 할당을 이어받고, 맞지 않는 미이식 needle은 Available로 돌려보내며 결과를 대조 목록으로 보여줌. 2인 REVIEWED 후에 이식 가능.
+
+## 안전 불변조건 (src/domain/actions.ts, 순수 함수 + 테스트)
+1. 물리 needle 하나는 활성 slot 하나에만 할당.
+2. IMPLANTED needle은 제거·교체·맞교환·재할당·Available 복귀 불가.
+3. 기본은 seed 수, 간격, source model이 모두 일치해야 할당. OR 적응 조작(메뉴·드래그)은 사용자 요청에 따라 다른 seed 수를 허용하되 slot seed 수를 needle에 맞추고 변경 표시·감사 기록. source model 불일치는 항상 차단.
+4. 플랜 변경은 새 불변 버전으로만. 이전 버전 slot과 audit은 수정하지 않음.
+5. 앱은 VariSeed 선량/좌표를 바꾸지 않음. 플랜 입력은 *draft 문서화*.
+6. 모든 변경은 audit 기록. Undo는 새 이벤트. 이식/잠금 이후 이전 편집은 undo 불가.
+7. 46 implant seed 수지 대조. QA loose seed 5개는 별도이며 선택 불가.
+
+## 데모 데이터
+- 재고: pre-plan needle #1–21은 pre-plan 일련번호 그대로(#n의 seed 수 = pre-plan slot n의 seed 수, 37 seed). Extra 기본값 1-seed × 3 → #22–24, 2-seed × 3 → #25–27. 합계 27 needle / 46 seed + QA 5 = 51.
+- 초기 상태: 21개 slot에 #1–21이 할당됨(RESERVED). Available은 extra #22–27.
+- 플랜: 참조 VariSeed 화면의 hole 배치와 seed 수(21 needle, 37 seed)를 옮김. 환자 정보는 포함하지 않음. retraction/offset은 합성값.
+
+## 프로토타입 한계 (Milestone 1)
+- 저장은 브라우저 localStorage (스펙의 IndexedDB/Dexie, 로컬 암호화는 Milestone 2 이후).
+- 사용자 인증 없음. 작업자 이름은 헤더 입력값.
+- PDF Loading Report 가져오기, 스크린샷 배경/보정은 Milestone 2.
+- Spacing은 10 mm 고정(합성). 실제 strand loading/offset 필드는 입력 화면 확장 필요.
+- 임상 사용 전: 기관 IT/보안/규제/방사선안전 검토, 검증된 소프트웨어 시험 필요.

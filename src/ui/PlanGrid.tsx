@@ -1,0 +1,268 @@
+import { useRef, useState, type ReactNode } from 'react';
+import { COLUMNS, ROWS, parseHole } from '../domain/template';
+import type { CaseState, PlanSlot } from '../domain/types';
+
+const PX = 100; // px per cm in SVG user space
+const R = 17; // needle circle radius (hit area is a larger 48×50 box)
+const BW = 17; // width of each label box (VariSeed style: [plan#][seeds] above the circle)
+const BH = 15;
+const VB = { x: -380, y: -605, w: 760, h: 620 }; // x: -3.8..3.8 cm, y: -0.15..6.05 cm (flipped)
+const toX = (cm: number) => cm * PX;
+const toY = (cm: number) => -cm * PX;
+const DRAG_START_PX = 10;
+const K_MAX = 3;
+// Zoom pivot (user request): D1.0 stays fixed on screen; the grid grows sideways and upward only.
+const PIVOT = { x: 0, y: -1.0 * PX };
+const LABEL_STRIP_W = 52; // left strip for row labels (stays fixed while zooming)
+const LABEL_STRIP_TOP = -0.62 * PX; // row labels are hidden below this (column-label band)
+
+export type Anchor = { left: number; top: number }; // px relative to the grid wrapper
+export type DropTarget = { slotId: string } | { hole: string };
+
+type Props = {
+  state: CaseState;
+  slots: PlanSlot[];
+  selectedId?: string;
+  selectedHole?: string;
+  swapFromId?: string;
+  onTapSlot: (id: string, at: Anchor) => void;
+  onTapHole: (hole: string, at: Anchor) => void;
+  onDrop: (fromSlotId: string, target: DropTarget) => void;
+  onViewChange?: () => void;
+  showAnchors?: boolean; // implant phase: draw anchoring-needle markers (display only; changed from the call-out panel list)
+  readOnly?: boolean; // implant phase: no drag (adding at empty positions stays allowed)
+  children?: ReactNode; // popover, positioned by the parent with the anchor
+};
+
+type View = { k: number };
+type Drag = { fromId: string; needleId: string; x: number; y: number; target?: DropTarget; valid: boolean };
+
+export function PlanGrid({ state, slots, selectedId, selectedHole, swapFromId, onTapSlot, onTapHole, onDrop, showAnchors, onViewChange, readOnly, children }: Props) {
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const svgRef = useRef<SVGSVGElement>(null);
+  const gRef = useRef<SVGGElement>(null);
+  const [view, setViewRaw] = useState<View>({ k: 1 });
+  const [drag, setDrag] = useState<Drag | null>(null);
+  const pointers = useRef(new Map<number, { x: number; y: number }>());
+  const gesture = useRef<{ moved: boolean; multi: boolean; startDist?: number; startK?: number; last?: { x: number; y: number }; start?: { x: number; y: number }; slotId?: string }>({ moved: false, multi: false });
+
+  const setView = (f: (v: View) => View) => { setViewRaw(f); onViewChange?.(); };
+  const occupiedHoles = new Set(slots.map((s) => s.hole));
+
+  const anchorFromClient = (cx: number, cy: number): Anchor => {
+    const r = wrapRef.current!.getBoundingClientRect();
+    return { left: cx - r.left, top: cy - r.top };
+  };
+  const toLocal = (cx: number, cy: number) => {
+    const m = gRef.current?.getScreenCTM();
+    if (!m) return { x: 0, y: 0 };
+    const p = new DOMPoint(cx, cy).matrixTransform(m.inverse());
+    return { x: p.x, y: p.y };
+  };
+  const hitAt = (cx: number, cy: number): DropTarget | undefined => {
+    const el = document.elementFromPoint(cx, cy);
+    const s = el?.closest('[data-slot]')?.getAttribute('data-slot');
+    if (s) return { slotId: s };
+    const h = el?.closest('[data-hole]')?.getAttribute('data-hole');
+    if (h) return { hole: h };
+    return undefined;
+  };
+  const draggable = (slotId?: string) => {
+    if (readOnly) return undefined;
+    const s = slots.find((x) => x.id === slotId);
+    return s && s.assignedPhysicalId && !s.implanted ? s : undefined;
+  };
+  const validTarget = (fromId: string, t?: DropTarget) => {
+    if (!t) return false;
+    if ('hole' in t) return true;
+    const s = slots.find((x) => x.id === t.slotId);
+    return !!s && s.id !== fromId && !s.implanted;
+  };
+
+  const onPointerDown = (e: React.PointerEvent) => {
+    pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
+    if (pointers.current.size === 1) {
+      const t = hitAt(e.clientX, e.clientY);
+      gesture.current = { moved: false, multi: false, last: { x: e.clientX, y: e.clientY }, start: { x: e.clientX, y: e.clientY }, slotId: t && 'slotId' in t ? t.slotId : undefined };
+    }
+    if (pointers.current.size === 2) {
+      setDrag(null);
+      const [a, b] = [...pointers.current.values()];
+      gesture.current = { ...gesture.current, multi: true, moved: true, slotId: undefined, startDist: Math.hypot(a.x - b.x, a.y - b.y), startK: view.k, last: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } };
+    }
+  };
+
+  const onPointerMove = (e: React.PointerEvent) => {
+    if (!pointers.current.has(e.pointerId)) return;
+    pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const g = gesture.current;
+    if (pointers.current.size >= 2 && g.startDist) {
+      const [a, b] = [...pointers.current.values()];
+      const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+      const k = Math.min(K_MAX, Math.max(1, (g.startK ?? 1) * (Math.hypot(a.x - b.x, a.y - b.y) / g.startDist)));
+      g.last = mid;
+      setView(() => ({ k }));
+      return;
+    }
+    if (!g.last || !g.start) return;
+    if (!g.moved && Math.hypot(e.clientX - g.start.x, e.clientY - g.start.y) < DRAG_START_PX) return; // tap tolerance
+    g.moved = true;
+    const src = draggable(g.slotId);
+    if (src) {
+      // Drag a loaded needle: ghost follows the pointer, target under it is highlighted.
+      const p = toLocal(e.clientX, e.clientY);
+      const target = hitAt(e.clientX, e.clientY);
+      setDrag({ fromId: src.id, needleId: src.assignedPhysicalId!, x: p.x, y: p.y, target, valid: validTarget(src.id, target) });
+      return;
+    }
+    g.last = { x: e.clientX, y: e.clientY }; // no panning: the view is pinned at D1.0
+  };
+
+  const onPointerUp = (e: React.PointerEvent) => {
+    const g = gesture.current;
+    const wasTap = pointers.current.size === 1 && !g.multi && !g.moved;
+    pointers.current.delete(e.pointerId);
+    if (drag && e.type === 'pointerup') {
+      const target = hitAt(e.clientX, e.clientY);
+      if (validTarget(drag.fromId, target)) onDrop(drag.fromId, target!);
+    }
+    setDrag(null);
+    if (wasTap) {
+      const t = hitAt(e.clientX, e.clientY);
+      const at = anchorFromClient(e.clientX, e.clientY);
+      if (t && 'slotId' in t) onTapSlot(t.slotId, at);
+      else if (t) onTapHole(t.hole, at);
+    }
+    if (pointers.current.size === 0) gesture.current = { moved: false, multi: false };
+  };
+
+  const onWheel = (e: React.WheelEvent) => {
+    const k = Math.min(K_MAX, Math.max(1, view.k * (e.deltaY < 0 ? 1.15 : 1 / 1.15)));
+    setView(() => ({ k }));
+  };
+
+  const keyTap = (e: React.KeyboardEvent, fn: (at: Anchor) => void) => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    e.preventDefault();
+    const r = (e.currentTarget as Element).getBoundingClientRect();
+    fn(anchorFromClient(r.left + r.width / 2, r.top + r.height / 2));
+  };
+
+  const transform = `translate(${PIVOT.x} ${PIVOT.y}) scale(${view.k}) translate(${-PIVOT.x} ${-PIVOT.y})`;
+  // Axis labels live outside the zoomed group: fixed strips, positions follow the scale.
+  const sx = (x: number) => PIVOT.x + (x - PIVOT.x) * view.k;
+  const sy = (y: number) => PIVOT.y + (y - PIVOT.y) * view.k;
+  const isTarget = (t: DropTarget) => drag?.target && JSON.stringify(drag.target) === JSON.stringify(t);
+
+  return (
+    <div className={`grid-wrap ${drag ? 'dragging' : ''}`} ref={wrapRef}>
+      <svg
+        ref={svgRef}
+        className="plan-svg"
+        viewBox={`${VB.x} ${VB.y} ${VB.w} ${VB.h}`}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerCancel={onPointerUp}
+        onWheel={onWheel}
+        role="application"
+        aria-label="Plan grid. Tab to a needle or template position and press Enter."
+      >
+        <rect x={VB.x} y={VB.y} width={VB.w} height={VB.h} className="us-bg" />
+        <g transform={transform} ref={gRef}>
+          {/* Synthetic ultrasound fan (visual only — not patient data) */}
+          <path d={`M ${toX(-3.6)} ${toY(5.9)} Q 0 ${toY(6.7)} ${toX(3.6)} ${toY(5.9)} L ${toX(1.3)} ${toY(-0.1)} L ${toX(-1.3)} ${toY(-0.1)} Z`} className="us-fan" />
+          <path d={`M ${toX(-0.6)} ${toY(-0.1)} A 60 60 0 0 1 ${toX(0.6)} ${toY(-0.1)}`} className="us-probe" />
+          {/* Template grid: red crosses every 0.5 cm; empty positions are tap / drop targets */}
+          {COLUMNS.map((c) =>
+            ROWS.map((r) => {
+              const hole = `${c}${r.toFixed(1)}`;
+              const p = parseHole(hole)!;
+              const x = toX(p.x);
+              const y = toY(p.y);
+              const free = !occupiedHoles.has(hole);
+              const hot = free && (isTarget({ hole }) || selectedHole === hole);
+              return (
+                <g key={hole} data-hole={free ? hole : undefined} className={`hole ${hot ? 'hot' : ''}`} tabIndex={free ? 0 : -1} role={free ? 'button' : undefined}
+                  aria-label={free ? `Empty template position ${hole}. Add a needle here.` : undefined}
+                  onKeyDown={free ? (e) => keyTap(e, (at) => onTapHole(hole, at)) : undefined}>
+                  {free && <rect x={x - 24} y={y - 24} width={48} height={48} className="hit" />}
+                  {hot && <circle cx={x} cy={y} r={R} className="hole-hot" />}
+                  <path d={`M ${x - 7} ${y} H ${x + 7} M ${x} ${y - 7} V ${y + 7}`} className="tcross" />
+                </g>
+              );
+            }),
+          )}
+          {/* Plan slots */}
+          {slots.map((s) => {
+            const p = parseHole(s.hole);
+            if (!p) return null;
+            // Several needles at one hole (extra needle at an implanted position): offset each later one down-right.
+            const stackIdx = slots.filter((o) => o.hole === s.hole && o.displayNumber < s.displayNumber).length;
+            const x = toX(p.x) + stackIdx * 22;
+            const y = toY(p.y) + stackIdx * 24;
+            const needle = s.assignedPhysicalId ? state.needles[s.assignedPhysicalId] : undefined;
+            const dragTarget = isTarget({ slotId: s.id }) && drag?.valid;
+            const cls = ['slot', s.implanted ? 'implanted' : needle ? 'allocated' : 'empty',
+              needle && needle.id !== String(s.displayNumber) ? 'changed' : '',
+              s.plannedSeedCount !== undefined ? 'seed-changed' : '', s.addedInOr ? 'added' : '',
+              selectedId === s.id ? 'selected' : '', swapFromId === s.id ? 'swap-from' : '',
+              drag?.fromId === s.id ? 'drag-src' : '', dragTarget ? 'drop-target' : ''].join(' ');
+            const anchor = showAnchors && stackIdx === 0 ? (state.anchors ?? []).find((a) => a.hole === s.hole && a.status !== 'REMOVED') : undefined;
+            const label = `${anchor ? `Anchoring needle ${anchor.side} ${anchor.status.toLowerCase()}, ` : ''}Plan ${s.displayNumber}, hole ${s.hole}, ${s.seedCount} seed${s.seedCount > 1 ? 's' : ''}${s.plannedSeedCount !== undefined ? ` (pre-plan ${s.plannedSeedCount})` : ''}, ${needle ? `needle ${needle.id}${s.implanted ? ' implanted' : ''}` : 'unallocated'}${s.addedInOr ? ', added in OR' : ''}`;
+            return (
+              <g key={s.id} data-slot={s.id} className={cls} tabIndex={0} role="button" aria-label={label} aria-pressed={selectedId === s.id}
+                onKeyDown={(e) => keyTap(e, (at) => onTapSlot(s.id, at))}>
+                <rect x={x - 24} y={y - R - BH - 2} width={48} height={50} className="hit" />
+                {dragTarget && <circle cx={x} cy={y} r={R + 7} className="drop-ring" />}
+                <circle cx={x} cy={y} r={R} className="body" />
+                {anchor && <circle cx={x} cy={y} r={R + 5} className={`anchor-ring ${anchor.status === 'INSERTED' ? 'in' : 'planned'}`} />}
+                {anchor && <text x={x - R - 6} y={y + 6} className={`anchor-tag ${anchor.status === 'INSERTED' ? 'in' : 'planned'}`}>⚓{anchor.side}</text>}
+                {s.implanted && <path d={`M ${x - R * 0.7} ${y + R * 0.7} L ${x + R * 0.7} ${y - R * 0.7}`} className="implant-hatch" />}
+                <rect x={x - BW} y={y - R - BH} width={BW} height={BH} className="box-plan" />
+                <rect x={x} y={y - R - BH} width={BW} height={BH} className="box-seed" />
+                <text x={x - BW / 2} y={y - R - 3} className="plan-no">{s.displayNumber}</text>
+                <text x={x + BW / 2} y={y - R - 3} className="seed-no">{s.seedCount}</text>
+                <text x={x} y={y + 6} className={needle ? 'needle-id' : 'needle-id none'}>{needle ? needle.id : '—'}</text>
+              </g>
+            );
+          })}
+          {drag && (
+            <g className={`ghost ${drag.valid ? 'ok' : ''}`} pointerEvents="none">
+              <circle cx={drag.x} cy={drag.y} r={R + 2} />
+              <text x={drag.x} y={drag.y + 6}>{drag.needleId}</text>
+            </g>
+          )}
+        </g>
+        {/* Fixed axis strips (do not zoom); label positions follow the zoom about D1.0 */}
+        <g className="axis" pointerEvents="none">
+          <rect x={VB.x} y={VB.y} width={LABEL_STRIP_W} height={LABEL_STRIP_TOP - VB.y} className="axis-strip" />
+          {COLUMNS.map((c) => {
+            const x = sx(toX(parseHole(`${c}1.0`)!.x));
+            return x > VB.x + LABEL_STRIP_W - 4 && x < VB.x + VB.w - 8 ? <text key={c} x={x} y={toY(0.35)} className="col-label">{c}</text> : null;
+          })}
+          {ROWS.map((r) => {
+            const y = sy(toY(r));
+            return y > VB.y + 10 && y < LABEL_STRIP_TOP ? <text key={r} x={VB.x + LABEL_STRIP_W / 2} y={y + 7} className="row-label">{r.toFixed(1)}</text> : null;
+          })}
+        </g>
+      </svg>
+      <div className="zoom-ctl">
+        <button onClick={() => setView((v) => ({ k: Math.min(K_MAX, v.k * 1.25) }))} aria-label="Zoom in">＋</button>
+        <button onClick={() => setView((v) => ({ k: Math.max(1, v.k / 1.25) }))} aria-label="Zoom out">－</button>
+        <button onClick={() => setView(() => ({ k: 1 }))} aria-label="Reset view">⟲</button>
+      </div>
+      <div className="legend">
+        <span><b className="lg-plan">▮</b> plan #</span>
+        <span><b className="lg-seed">▮</b> seeds</span>
+        <span><b className="lg-seedchg">▮</b> seeds changed</span>
+        <span><b className="lg-added">▮</b> added in OR</span>
+        <span><b className="lg-changed">◯</b> needle # ≠ plan #</span>
+        <span><b>／</b> implanted</span>
+        {showAnchors && !!state.anchors?.length && <span><b className="lg-anchor">⚓</b> anchoring needle (dashed = planned)</span>}
+      </div>
+      {children}
+    </div>
+  );
+}

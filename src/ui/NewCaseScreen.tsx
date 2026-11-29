@@ -1,0 +1,197 @@
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { activeSlots, totals } from '../domain/actions';
+import { parsePlanCsv, type CsvPlanResult } from '../domain/csv';
+import { buildCase, DEFAULT_EXTRAS, DEMO_HOLES, validateNewCase, type ExtraOrder, type PrePlanHole } from '../domain/demo';
+import type { CaseState } from '../domain/types';
+import { Modal } from './Modal';
+import { PlanGrid, type Anchor } from './PlanGrid';
+
+const DRAFT_KEY = 'ldr-needle-app:newcase-draft:v1';
+type Draft = { caseCode: string; holes: PrePlanHole[]; extras: ExtraOrder[]; qaSeeds: number; sourceModel: string; sourceStrengthU: number; importedFrom?: string };
+const SEEDS = [1, 2, 3, 4, 5];
+
+function loadDraft(current: CaseState): Draft {
+  try {
+    const raw = localStorage.getItem(DRAFT_KEY);
+    if (raw) {
+      const d = JSON.parse(raw) as Draft;
+      if (d && Array.isArray(d.holes) && Array.isArray(d.extras)) return d;
+    }
+  } catch { /* storage unavailable */ }
+  return { caseCode: '', holes: [], extras: structuredClone(current.extras?.length ? current.extras : DEFAULT_EXTRAS), qaSeeds: current.qaSeeds?.count ?? 5, sourceModel: current.sourceModel, sourceStrengthU: current.sourceStrengthU };
+}
+
+/**
+ * Register a new OR case from the pre-plan: tap template positions and choose seed counts; display numbers are assigned
+ * upper-left → lower-right and needle # = display #. Extras continue the numbering in the order entered.
+ */
+export function NewCaseScreen({ current, onCreate, onCancel }: { current: CaseState; onCreate: (s: CaseState) => void; onCancel: () => void }) {
+  const [d, setD] = useState<Draft>(() => loadDraft(current));
+  const [pop, setPop] = useState<{ hole: string; at: Anchor } | null>(null);
+  const [confirm, setConfirm] = useState(false);
+  const [csv, setCsv] = useState<{ name: string; r: CsvPlanResult } | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const readCsv = (f?: File) => {
+    if (!f) return;
+    f.text().then((text) => setCsv({ name: f.name, r: parsePlanCsv(text) }), () => setCsv({ name: f.name, r: { rows: [], errors: ['Could not read the file'], warnings: [], holes: [] } }));
+    if (fileRef.current) fileRef.current.value = '';
+  };
+  useEffect(() => {
+    try { localStorage.setItem(DRAFT_KEY, JSON.stringify(d)); } catch { /* ignore */ }
+  }, [d]);
+
+  const preview = useMemo(() => buildCase({ caseCode: d.caseCode || 'NEW', holes: d.holes, importedFrom: d.importedFrom, extras: d.extras, qaSeeds: d.qaSeeds, sourceModel: d.sourceModel, sourceStrengthU: d.sourceStrengthU }), [d]);
+  const slots = activeSlots(preview).sort((a, b) => a.displayNumber - b.displayNumber);
+  const errs = validateNewCase({ ...d });
+  const t = totals(preview);
+  const byCount = SEEDS.map((k) => ({ k, n: d.holes.filter((h) => h.seedCount === k).length })).filter((x) => x.n);
+  const preSeeds = d.holes.reduce((a, h) => a + h.seedCount, 0);
+  const pre = d.holes.length;
+
+  const setHole = (hole: string, seedCount?: number) => {
+    setD((x) => {
+      const exists = x.holes.some((h) => h.hole === hole);
+      // Changing a seed count keeps the imported number/retraction; adding or deleting a position renumbers (VariSeed behaviour).
+      if (seedCount && exists) return { ...x, holes: x.holes.map((h) => (h.hole === hole ? { ...h, seedCount } : h)) };
+      const rest = x.holes.filter((h) => h.hole !== hole).map(({ displayNumber: _n, ...h }) => h);
+      return { ...x, holes: seedCount ? [...rest, { hole, seedCount }] : rest };
+    });
+    setPop(null);
+  };
+  const updX = (i: number, patch: Partial<ExtraOrder>) => setD((x) => ({ ...x, extras: x.extras.map((e, k) => (k === i ? { ...e, ...patch } : e)) }));
+  let next = pre;
+  const extraPreview = d.extras.map((x) => {
+    const from = next + 1;
+    next += x.qty;
+    return x.qty ? `#${from}${x.qty > 1 ? `–${next}` : ''}` : '—';
+  });
+  const curSeeds = pop ? d.holes.find((h) => h.hole === pop.hole)?.seedCount : undefined;
+  const curNo = pop ? slots.find((s) => s.hole === pop.hole)?.displayNumber : undefined;
+
+  return (
+    <div className="grid-screen newcase">
+      <section className="left">
+        <PlanGrid state={preview} slots={slots} readOnly selectedHole={pop && !curSeeds ? pop.hole : undefined}
+          selectedId={pop ? slots.find((s) => s.hole === pop.hole)?.id : undefined}
+          onTapSlot={(id, at) => { const s = slots.find((x) => x.id === id); if (s) setPop({ hole: s.hole, at }); }}
+          onTapHole={(hole, at) => setPop({ hole, at })} onDrop={() => {}} onViewChange={() => setPop(null)}>
+          {pop && <SetupMenu at={pop.at} hole={pop.hole} no={curNo} seeds={curSeeds} onPick={(k) => setHole(pop.hole, k)} onDelete={() => setHole(pop.hole)} close={() => setPop(null)} />}
+        </PlanGrid>
+        <div className="muted small hint-line">VariSeed CSV를 불러오거나, pre-plan 위치를 탭하고 seed 수를 고르세요. 직접 입력 시 화면번호는 좌상→우하 순서로 자동 부여되고, needle 번호 = 화면번호입니다. 이미 넣은 위치를 다시 탭하면 seed 수 변경/삭제.</div>
+      </section>
+      <aside className="right">
+        <div className="panel nc-form">
+          <h3>새 케이스 등록</h3>
+          <label className="nc-field">케이스 코드
+            <input value={d.caseCode} maxLength={24} placeholder="예: OR-2026-001" onChange={(e) => setD((x) => ({ ...x, caseCode: e.target.value }))} aria-label="Case code" />
+          </label>
+          <div className="muted small">환자 이름·등록번호는 넣지 마세요(영문/숫자/.-_ 만 허용).</div>
+          <div className="nc-row">
+            <label className="nc-field">Source model<input value={d.sourceModel} onChange={(e) => setD((x) => ({ ...x, sourceModel: e.target.value }))} /></label>
+            <label className="nc-field">Strength (U)<input type="number" step="0.01" min={0} value={d.sourceStrengthU} onChange={(e) => setD((x) => ({ ...x, sourceStrengthU: Number(e.target.value) }))} /></label>
+            <label className="nc-field">QA seeds<input type="number" min={0} max={50} value={d.qaSeeds} onChange={(e) => setD((x) => ({ ...x, qaSeeds: Number(e.target.value) }))} /></label>
+          </div>
+        </div>
+        <div className="panel">
+          <h3>Pre-plan: {pre} needles · {preSeeds} seeds</h3>
+          <div className="nc-tiles">{byCount.length ? byCount.map((x) => <span key={x.k} className="nc-tile"><b>{x.k}</b> seed × {x.n}</span>) : <span className="muted small">아직 위치가 없습니다.</span>}</div>
+          {d.importedFrom && <div className="muted small">CSV: <b>{d.importedFrom}</b>{d.holes.some((h) => h.displayNumber === undefined) ? ' (위치 추가/삭제로 번호 재부여됨)' : ' · CSV 번호 유지'}</div>}
+          <div className="row-flex">
+            <button className="primary" onClick={() => fileRef.current?.click()}>CSV 불러오기 (VariSeed)</button>
+            <input ref={fileRef} type="file" accept=".csv,text/csv,text/plain" hidden onChange={(e) => readCsv(e.target.files?.[0])} aria-label="VariSeed CSV file" />
+            <button onClick={() => setD((x) => ({ ...x, holes: DEMO_HOLES.map(([hole, seedCount, retractionMm]) => ({ hole, seedCount, retractionMm })), importedFrom: undefined, caseCode: x.caseCode || 'DEMO-001' }))}>데모 예시</button>
+            <button className="danger" disabled={!pre} onClick={() => setD((x) => ({ ...x, holes: [], importedFrom: undefined }))}>위치 모두 지우기</button>
+          </div>
+        </div>
+        <div className="panel">
+          <h3>Extra 주문 (pre-plan 다음 번호, 입력 순서대로)</h3>
+          <table className="tbl edit">
+            <thead><tr><th>#</th><th>Seeds</th><th>개수</th><th>Needle 번호</th><th></th></tr></thead>
+            <tbody>{d.extras.map((x, i) => (
+              <tr key={i}>
+                <td>{i + 1}</td>
+                <td><input type="number" min={1} max={6} value={x.seedCount} onChange={(e) => updX(i, { seedCount: Number(e.target.value) })} aria-label={`Extra ${i + 1} seeds`} /></td>
+                <td><input type="number" min={0} max={30} value={x.qty} onChange={(e) => updX(i, { qty: Number(e.target.value) })} aria-label={`Extra ${i + 1} quantity`} /></td>
+                <td>{extraPreview[i]}</td>
+                <td><button onClick={() => setD((y) => ({ ...y, extras: y.extras.filter((_, k) => k !== i) }))} aria-label={`Delete extra row ${i + 1}`}>✕</button></td>
+              </tr>
+            ))}</tbody>
+          </table>
+          <button onClick={() => setD((x) => ({ ...x, extras: [...x.extras, { seedCount: 1, qty: 1 }] }))}>+ Extra 행 추가</button>
+        </div>
+        <div className="panel">
+          <div className="nc-total">총 {t.totalNeedles} needles · {t.totalImplantSeeds} implant seeds (+ QA {d.qaSeeds})</div>
+          {errs.length > 0 && d.caseCode !== '' && <ul className="recon">{errs.map((e) => <li key={e} className="rk-IMPLANTED_ORPHAN">{e}</li>)}</ul>}
+          <div className="row-flex">
+            <button onClick={onCancel}>취소</button>
+            <button className="primary" disabled={errs.length > 0} onClick={() => setConfirm(true)}>케이스 시작…</button>
+          </div>
+        </div>
+      </aside>
+      {csv && (
+        <Modal title={`CSV 검토: ${csv.name}`} tone={csv.r.errors.length ? 'warn' : undefined} onClose={() => setCsv(null)}
+          actions={<><button onClick={() => setCsv(null)}>취소</button><button className="primary" disabled={csv.r.errors.length > 0} onClick={() => {
+            setD((x) => ({ ...x, holes: csv.r.holes, importedFrom: csv.name }));
+            setCsv(null);
+          }}>적용{pre ? ' (현재 위치 대체)' : ''}</button></>}>
+          {csv.r.errors.length === 0
+            ? <p>{csv.r.holes.length} needles · {csv.r.holes.reduce((a, h) => a + h.seedCount, 0)} seeds · {[...new Set(csv.r.holes.map((h) => h.seedCount))].sort().map((k) => `${k} seed × ${csv.r.holes.filter((h) => h.seedCount === k).length}`).join(', ')}. CSV의 Needle Number를 화면번호·needle 번호로 그대로 씁니다. Extra는 #{csv.r.holes.length + 1}부터.</p>
+            : <ul className="recon">{csv.r.errors.map((e) => <li key={e} className="rk-IMPLANTED_ORPHAN">{e}</li>)}</ul>}
+          {csv.r.warnings.map((w) => <p key={w} className="muted small">⚠ {w}</p>)}
+          {csv.r.rows.length > 0 && (
+            <div className="csv-scroll">
+              <table className="tbl">
+                <thead><tr><th>Needle #</th><th>Hole</th><th>Seeds</th><th>Retraction (cm)</th><th></th></tr></thead>
+                <tbody>{csv.r.rows.map((r) => (
+                  <tr key={r.line} className={r.errors.length ? 'csv-bad' : ''}>
+                    <td>{Number.isFinite(r.needle) ? r.needle : '?'}</td><td>{r.hole}</td><td>{Number.isFinite(r.seedCount) ? r.seedCount : '?'}</td><td>{r.retractionCm ?? '—'}</td>
+                    <td>{r.errors.length ? `✗ ${r.errors.join('; ')}` : '✓'}</td>
+                  </tr>
+                ))}</tbody>
+              </table>
+            </div>
+          )}
+        </Modal>
+      )}
+      {confirm && (
+        <Modal title="새 케이스를 시작할까요?" tone="warn" onClose={() => setConfirm(false)}
+          actions={<><button onClick={() => setConfirm(false)}>취소</button><button className="primary" onClick={() => {
+            const s = buildCase({ ...d, caseCode: d.caseCode.trim(), operator: current.operator });
+            try { localStorage.removeItem(DRAFT_KEY); } catch { /* ignore */ }
+            onCreate(s);
+          }}>시작</button></>}>
+          <p>현재 케이스 <b>{current.caseCode}</b>의 진행 내용(배치, 이식, 앵커, 감사 기록)은 이 브라우저에서 지워지고 되돌릴 수 없습니다.</p>
+          <p>새 케이스 <b>{d.caseCode.trim()}</b>: pre-plan {pre}개 위치(needle #1–{pre}), Extra {t.totalNeedles - pre}개, 총 {t.totalImplantSeeds} seeds. ① 계획 단계에서 시작합니다.</p>
+        </Modal>
+      )}
+    </div>
+  );
+}
+
+function SetupMenu({ at, hole, no, seeds, onPick, onDelete, close }: { at: Anchor; hole: string; no?: number; seeds?: number; onPick: (k: number) => void; onDelete: () => void; close: () => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState({ left: at.left + 18, top: at.top - 20 });
+  useLayoutEffect(() => {
+    const el = ref.current;
+    const parent = el?.parentElement;
+    if (!el || !parent) return;
+    const W = parent.clientWidth, H = parent.clientHeight, w = el.offsetWidth, h = el.offsetHeight;
+    let left = at.left + 22;
+    if (left + w > W - 6) left = Math.max(6, at.left - 22 - w);
+    setPos({ left, top: Math.min(Math.max(6, at.top - 30), Math.max(6, H - h - 6)) });
+  }, [at.left, at.top]);
+  return (
+    <div className="qmenu setup" ref={ref} style={{ left: pos.left, top: pos.top }} role="dialog" aria-label="Pre-plan position" onPointerDown={(e) => e.stopPropagation()}>
+      <div className="qm-head"><span>{seeds ? <>화면 <b className="lg-plan">{no}</b> · <b>{hole}</b></> : <>새 위치 <b>{hole}</b></>}</span><button className="x" onClick={close} aria-label="Close menu">✕</button></div>
+      <div className="qm-label">Seed 수</div>
+      <div className="qm-seedbtns">
+        {SEEDS.map((k) => (
+          <button key={k} className={`qm-seedbtn ${seeds === k ? 'on' : ''}`} onClick={() => onPick(k)} aria-label={`${k} seed${k > 1 ? 's' : ''}`}>
+            <span className="qs-n">{k}</span><span className="qs-left">seed{k > 1 ? 's' : ''}</span>
+          </button>
+        ))}
+      </div>
+      {seeds !== undefined && <div className="qm-row"><button className="danger" onClick={onDelete}>위치 삭제</button></div>}
+    </div>
+  );
+}
