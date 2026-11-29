@@ -622,3 +622,20 @@ describe('new case registration', () => {
     expect(validateNewCase({ caseCode: 'A1', holes: [{ hole: 'Z9.0', seedCount: 1 }] }).length).toBeGreaterThan(0);
   });
 });
+
+describe('source defaults and strength', () => {
+  it('new cases default to I125 (2301), 0.497 U; strength limited to 0.49–0.50 U', async () => {
+    const { buildCase, validateNewCase } = await import('./demo');
+    const s = buildCase({ caseCode: 'S1', holes: [{ hole: 'c1.0', seedCount: 2 }] });
+    expect([s.sourceModel, s.sourceStrengthU, s.needles['1'].sourceStrengthU]).toEqual(['I125 (2301)', 0.497, 0.497]);
+    const base = { caseCode: 'S1', holes: [{ hole: 'c1.0', seedCount: 1 }] };
+    expect(validateNewCase({ ...base, sourceStrengthU: 0.497 })).toEqual([]);
+    expect(validateNewCase({ ...base, sourceStrengthU: Number.NaN }).join()).toMatch(/Strength/);
+    expect(validateNewCase({ ...base, sourceStrengthU: 0 }).join()).toMatch(/Strength/);
+    expect(validateNewCase({ ...base, sourceStrengthU: 0.49 })).toEqual([]);
+    expect(validateNewCase({ ...base, sourceStrengthU: 0.5 })).toEqual([]);
+    expect(validateNewCase({ ...base, sourceStrengthU: 0.489 }).join()).toMatch(/0.49 and 0.5/);
+    expect(validateNewCase({ ...base, sourceStrengthU: 0.52 }).join()).toMatch(/Strength/);
+    expect(validateNewCase({ ...base, sourceModel: ' ' }).join()).toMatch(/Source model/);
+  });
+});

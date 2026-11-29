@@ -655,7 +655,7 @@ function InventoryScreen({ state, onNeedle, onNewCase, persisted }: { state: Cas
   return (
     <div className="screen">
       <h2>Case & Inventory</h2>
-      <p className="muted">Case code {state.caseCode} (synthetic) · source {state.sourceModel}, {state.sourceStrengthU} U (demo) · pre-plan needles #1–{Object.values(state.needles).filter((n) => n.origin === 'PLANNED').length} follow the pre-plan sequence; extras: {(state.extras ?? []).map((x) => `${x.seedCount}-seed × ${x.qty}`).join(', ') || 'none'}. {persisted ? 'Saved in this browser.' : 'Browser storage unavailable — state will not survive reload.'}</p>
+      <p className="muted">Case code {state.caseCode} (synthetic) · source {state.sourceModel}, {state.sourceStrengthU} U · pre-plan needles #1–{Object.values(state.needles).filter((n) => n.origin === 'PLANNED').length} follow the pre-plan sequence; extras: {(state.extras ?? []).map((x) => `${x.seedCount}-seed × ${x.qty}`).join(', ') || 'none'}. {persisted ? 'Saved in this browser.' : 'Browser storage unavailable — state will not survive reload.'}</p>
       <table className="tbl">
         <thead><tr><th>Class</th>{statuses.map((s) => <th key={s}>{STATUS_KO[s]}</th>)}<th>Needles</th><th>Seeds</th></tr></thead>
         <tbody>

@@ -9,7 +9,7 @@ VariSeed OR plan의 needle slot(plan 번호)과 제조사 needle 번호(물리 �
 ## 실행
 ```bash
 npm install
-npm test               # Vitest: 안전 불변조건/수용 테스트 (54개)
+npm test               # Vitest: 안전 불변조건/수용 테스트 (55개)
 npm run dev            # http://localhost:5173 개발 서버 (태블릿은 --host 옵션)
 npm run build          # dist/  : PWA (manifest + service worker, 오프라인)
 npm run build:single   # dist-single/index.html : 단일 파일 미리보기
@@ -23,7 +23,7 @@ npm run build:single   # dist-single/index.html : 단일 파일 미리보기
   확대/축소: 핀치, 마우스 휠, 우상단 ＋／－／⟲ (최대 3배). **D1.0이 화면에서 고정된 기준점**이고 좌우·위쪽으로만 커짐(화면 이동 없음). 축 눈금(A…G, 1.0…5.5)은 왼쪽/아래 같은 자리에 머물고 간격만 확대에 맞춰 바뀜. 10 px 이상 움직이면 탭으로 인식하지 않음.
 - **오른쪽 패널**: 선택 slot 정보와 작업 버튼, 1/2/3 seed 탭별 needle 칩, needle 라벨 직접 입력(“Check”).
 - **Case & Inventory**: 상태별 needle/seed 합계, QA loose seed(5개, 별도) 분리 표시, needle 상태 변경(격리/손상/폐기), 현재 Extra 주문 표시. 새 케이스(Extra 주문 포함)는 ⋮ → 새 케이스 등록에서.
-- **⋮ → ＋ 새 케이스 등록**: 케이스 코드(영문/숫자/.-_ 만, 환자 이름·등록번호 금지), source model/strength, QA seed 수 입력 → 그리드에서 pre-plan 위치를 탭하고 seed 수(1–5) 선택(다시 탭하면 변경/삭제). 화면번호는 좌상→우하 순서로 자동 부여, needle # = 화면번호. Extra 주문(seed 수 × 개수)은 pre-plan 다음 번호부터 입력 순서대로. `케이스 시작…` → 현재 케이스를 지운다는 확인 후 ① 계획 단계로 시작. 입력 중인 내용은 브라우저에 임시 저장. `데모 예시`로 데모 21개 위치를 채울 수 있음.
+- **⋮ → ＋ 새 케이스 등록**: 케이스 코드(영문/숫자/.-_ 만, 환자 이름·등록번호 금지), source model(기본 I125 (2301)), strength(기본 0.497 U, 숫자 입력·0.49–0.50 U 범위만 허용, 0,497처럼 쉼표도 가능), QA seed 수 입력 → 그리드에서 pre-plan 위치를 탭하고 seed 수(1–5) 선택(다시 탭하면 변경/삭제). 화면번호는 좌상→우하 순서로 자동 부여, needle # = 화면번호. Extra 주문(seed 수 × 개수)은 pre-plan 다음 번호부터 입력 순서대로. `케이스 시작…` → 현재 케이스를 지운다는 확인 후 ① 계획 단계로 시작. 입력 중인 내용은 브라우저에 임시 저장. `데모 예시`로 데모 21개 위치를 채울 수 있음.
 - **CSV 불러오기 (VariSeed)**: 새 케이스 등록 화면에서 VariSeed needle export CSV(`Needle Number, Retraction (cm), Hole Location, Number Seeds`, 열 순서 무관, BOM/CRLF 허용)를 선택 → 검토 표(번호·hole·seed·retraction, 행별 ✓/✗) → `적용`. hole은 대소문자 구분(C2.5 ≠ c2.5). CSV Needle Number를 화면번호·needle 번호로 그대로 사용하고 retraction(cm)은 mm로 저장. 중복 needle 번호/hole, 템플릿에 없는 hole, seed 수(1–6) 오류, 번호 누락(1…N)이 있으면 적용 불가. 번호가 좌상→우하 순서와 다르면 경고만 표시. 적용 후 seed 수 변경은 번호 유지, 위치 추가/삭제 시 VariSeed처럼 재번호. Extra는 기존처럼 아래 표에서 입력.
 - **Review Changes**: (현재 화면에서 숨김, 사용자 요청) 플랜 버전 비교/표 입력 기능은 코드에 남아 있음.
 - **Implant Log**: 이식 기록, seed 수지 대조(46 = 가용+할당+이식+격리+손상+폐기), CSV/JSON 내보내기.

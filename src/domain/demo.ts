@@ -2,8 +2,13 @@ import { ctx } from './ids';
 import { parseHole } from './template';
 import type { CaseState, PhysicalNeedle, PlanSlot, PlanVersion } from './types';
 
-export const DEMO_SOURCE_MODEL = 'DEMO-I125';
-export const DEMO_STRENGTH_U = 0.5;
+// Department defaults (user, 2026-11-30): I-125 model 2301, 0.497 U per seed. Editable per case.
+export const DEFAULT_SOURCE_MODEL = 'I125 (2301)';
+export const DEFAULT_STRENGTH_U = 0.497;
+/** Allowed source strength range per seed (user, 2026-11-30), inclusive. */
+export const STRENGTH_RANGE_U = { min: 0.49, max: 0.5 } as const;
+export const DEMO_SOURCE_MODEL = DEFAULT_SOURCE_MODEL;
+export const DEMO_STRENGTH_U = DEFAULT_STRENGTH_U;
 export const PLANE_STEP_MM = 5;
 
 export type ExtraOrder = { seedCount: number; qty: number };
@@ -106,6 +111,8 @@ export function validateNewCase(input: NewCaseInput): string[] {
     const nums = input.holes.map((h) => h.displayNumber!).sort((a, b) => a - b);
     if (nums.some((x, i) => x !== i + 1)) e.push('Imported needle numbers must run 1…N without gaps or duplicates');
   }
+  if (input.sourceModel !== undefined && !input.sourceModel.trim()) e.push('Source model is required');
+  if (input.sourceStrengthU !== undefined && !(Number.isFinite(input.sourceStrengthU) && input.sourceStrengthU >= STRENGTH_RANGE_U.min - 1e-9 && input.sourceStrengthU <= STRENGTH_RANGE_U.max + 1e-9)) e.push(`Strength: enter a number between ${STRENGTH_RANGE_U.min} and ${STRENGTH_RANGE_U.max} U (e.g. 0.497)`);
   e.push(...validateExtras(input.extras ?? []));
   if (input.qaSeeds !== undefined && (!Number.isInteger(input.qaSeeds) || input.qaSeeds < 0 || input.qaSeeds > 50)) e.push('QA seeds: 0–50');
   return e;

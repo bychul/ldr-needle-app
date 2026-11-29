@@ -1,24 +1,31 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { activeSlots, totals } from '../domain/actions';
 import { parsePlanCsv, type CsvPlanResult } from '../domain/csv';
-import { buildCase, DEFAULT_EXTRAS, DEMO_HOLES, validateNewCase, type ExtraOrder, type PrePlanHole } from '../domain/demo';
+import { buildCase, DEFAULT_EXTRAS, DEFAULT_SOURCE_MODEL, DEFAULT_STRENGTH_U, STRENGTH_RANGE_U, DEMO_HOLES, validateNewCase, type ExtraOrder, type PrePlanHole } from '../domain/demo';
 import type { CaseState } from '../domain/types';
 import { Modal } from './Modal';
 import { PlanGrid, type Anchor } from './PlanGrid';
 
 const DRAFT_KEY = 'ldr-needle-app:newcase-draft:v1';
-type Draft = { caseCode: string; holes: PrePlanHole[]; extras: ExtraOrder[]; qaSeeds: number; sourceModel: string; sourceStrengthU: number; importedFrom?: string };
+type Draft = { caseCode: string; holes: PrePlanHole[]; extras: ExtraOrder[]; qaSeeds: number; sourceModel: string; strength: string; importedFrom?: string };
+/** Strength typed as text (decimal keypad); accepts 0.497 or 0,497. NaN when not a number. */
+const parseStrength = (t: string) => (/^\s*\d*([.,]\d+)?\s*$/.test(t) && /\d/.test(t) ? Number(t.trim().replace(',', '.')) : NaN);
 const SEEDS = [1, 2, 3, 4, 5];
 
 function loadDraft(current: CaseState): Draft {
   try {
     const raw = localStorage.getItem(DRAFT_KEY);
     if (raw) {
-      const d = JSON.parse(raw) as Draft;
-      if (d && Array.isArray(d.holes) && Array.isArray(d.extras)) return d;
+      const d = JSON.parse(raw) as Draft & { sourceStrengthU?: number };
+      if (d && Array.isArray(d.holes) && Array.isArray(d.extras)) {
+        // Older drafts stored a number and the old demo defaults; move them to the department defaults.
+        const strength = d.strength ?? (d.sourceStrengthU === undefined || d.sourceStrengthU === 0.5 ? String(DEFAULT_STRENGTH_U) : String(d.sourceStrengthU));
+        const sourceModel = !d.sourceModel || d.sourceModel === 'DEMO-I125' ? DEFAULT_SOURCE_MODEL : d.sourceModel;
+        return { ...d, strength, sourceModel };
+      }
     }
   } catch { /* storage unavailable */ }
-  return { caseCode: '', holes: [], extras: structuredClone(current.extras?.length ? current.extras : DEFAULT_EXTRAS), qaSeeds: current.qaSeeds?.count ?? 5, sourceModel: current.sourceModel, sourceStrengthU: current.sourceStrengthU };
+  return { caseCode: '', holes: [], extras: structuredClone(current.extras?.length ? current.extras : DEFAULT_EXTRAS), qaSeeds: current.qaSeeds?.count ?? 5, sourceModel: current.sourceModel && current.sourceModel !== 'DEMO-I125' ? current.sourceModel : DEFAULT_SOURCE_MODEL, strength: String(current.sourceStrengthU && current.sourceStrengthU !== 0.5 ? current.sourceStrengthU : DEFAULT_STRENGTH_U) };
 }
 
 /**
@@ -40,9 +47,12 @@ export function NewCaseScreen({ current, onCreate, onCancel }: { current: CaseSt
     try { localStorage.setItem(DRAFT_KEY, JSON.stringify(d)); } catch { /* ignore */ }
   }, [d]);
 
-  const preview = useMemo(() => buildCase({ caseCode: d.caseCode || 'NEW', holes: d.holes, importedFrom: d.importedFrom, extras: d.extras, qaSeeds: d.qaSeeds, sourceModel: d.sourceModel, sourceStrengthU: d.sourceStrengthU }), [d]);
+  const preview = useMemo(() => buildCase({ caseCode: d.caseCode || 'NEW', holes: d.holes, importedFrom: d.importedFrom, extras: d.extras, qaSeeds: d.qaSeeds, sourceModel: d.sourceModel, sourceStrengthU: DEFAULT_STRENGTH_U }), [d]); // preview only; the real strength is validated below
   const slots = activeSlots(preview).sort((a, b) => a.displayNumber - b.displayNumber);
-  const errs = validateNewCase({ ...d });
+  const strengthU = parseStrength(d.strength);
+  const strengthOk = strengthU >= STRENGTH_RANGE_U.min - 1e-9 && strengthU <= STRENGTH_RANGE_U.max + 1e-9;
+  const input = { caseCode: d.caseCode, holes: d.holes, extras: d.extras, qaSeeds: d.qaSeeds, sourceModel: d.sourceModel, sourceStrengthU: strengthU, importedFrom: d.importedFrom };
+  const errs = validateNewCase(input);
   const t = totals(preview);
   const byCount = SEEDS.map((k) => ({ k, n: d.holes.filter((h) => h.seedCount === k).length })).filter((x) => x.n);
   const preSeeds = d.holes.reduce((a, h) => a + h.seedCount, 0);
@@ -88,9 +98,10 @@ export function NewCaseScreen({ current, onCreate, onCancel }: { current: CaseSt
           <div className="muted small">환자 이름·등록번호는 넣지 마세요(영문/숫자/.-_ 만 허용).</div>
           <div className="nc-row">
             <label className="nc-field">Source model<input value={d.sourceModel} onChange={(e) => setD((x) => ({ ...x, sourceModel: e.target.value }))} /></label>
-            <label className="nc-field">Strength (U)<input type="number" step="0.01" min={0} value={d.sourceStrengthU} onChange={(e) => setD((x) => ({ ...x, sourceStrengthU: Number(e.target.value) }))} /></label>
+            <label className="nc-field">Strength (U, {STRENGTH_RANGE_U.min}–{STRENGTH_RANGE_U.max.toFixed(2)})<input type="text" inputMode="decimal" autoComplete="off" placeholder="0.497" value={d.strength} aria-invalid={!strengthOk} className={strengthOk ? '' : 'bad'} onChange={(e) => setD((x) => ({ ...x, strength: e.target.value }))} aria-label="Source strength (U)" /></label>
             <label className="nc-field">QA seeds<input type="number" min={0} max={50} value={d.qaSeeds} onChange={(e) => setD((x) => ({ ...x, qaSeeds: Number(e.target.value) }))} /></label>
           </div>
+          {!strengthOk && <div className="nc-err small">Strength는 {STRENGTH_RANGE_U.min}–{STRENGTH_RANGE_U.max.toFixed(2)} U 범위의 숫자만 입력할 수 있습니다.</div>}
         </div>
         <div className="panel">
           <h3>Pre-plan: {pre} needles · {preSeeds} seeds</h3>
@@ -156,7 +167,7 @@ export function NewCaseScreen({ current, onCreate, onCancel }: { current: CaseSt
       {confirm && (
         <Modal title="새 케이스를 시작할까요?" tone="warn" onClose={() => setConfirm(false)}
           actions={<><button onClick={() => setConfirm(false)}>취소</button><button className="primary" onClick={() => {
-            const s = buildCase({ ...d, caseCode: d.caseCode.trim(), operator: current.operator });
+            const s = buildCase({ ...input, caseCode: d.caseCode.trim(), operator: current.operator });
             try { localStorage.removeItem(DRAFT_KEY); } catch { /* ignore */ }
             onCreate(s);
           }}>시작</button></>}>
