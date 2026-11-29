@@ -154,7 +154,7 @@ export default function App() {
 
   return (
     <div className="app">
-      <div className="banner" role="alert">NOT FOR CLINICAL USE — PROTOTYPE · synthetic demo data · no dose calculation</div>
+      <div className="case-bar" title="Prototype — not validated for clinical use">케이스 <b>{state.caseCode}</b> · {caseDate(state)}</div>
       {/* One compact toolbar: phase + undo/redo + ⋮ menu (everything else lives in the menu) */}
       <div className={`toolbar ph-${phase}`}>
         {tab !== 'grid' && <button onClick={() => setTab('grid')} aria-label="Back to plan grid">◀ Grid</button>}
@@ -179,6 +179,7 @@ export default function App() {
               <div className="kebab-backdrop" onPointerDown={() => setMenuOpen(false)} />
               <div className="kebab-menu" role="menu">
                 <div className="km-info">Case <b>{state.caseCode}</b> · {version.label}</div>
+                <div className="km-info muted small">Prototype · not validated for clinical use</div>
                 <div className="km-info">{counts}</div>
                 <label className="km-op">Operator <input value={state.operator} onChange={(e) => apply({ ok: true, state: { ...state, operator: e.target.value } })} /></label>
                 {([['grid', 'Plan Grid'], ['inventory', 'Case & Inventory'], ['implant', 'Implant Log / Export'], ['audit', `Audit log (${state.audit.length})`]] as [Tab, string][]).map(([k, label]) => (
@@ -269,6 +270,14 @@ export default function App() {
       {dlg && <Dialogs key={JSON.stringify(dlg)} dlg={dlg} state={state} close={() => setDlg(null)} run={run} onDone={() => setMode('idle')} />}
     </div>
   );
+}
+
+/** Case date = when the case was registered (first audit event), local date. */
+function caseDate(s: CaseState): string {
+  const at = s.audit[0]?.at ?? s.planVersions[0]?.createdAt;
+  const d = at ? new Date(at) : undefined;
+  if (!d || Number.isNaN(d.getTime())) return '';
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
 // ------------------------------------------------------------------ Quick menu (popover beside the tapped position)

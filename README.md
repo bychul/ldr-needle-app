@@ -2,6 +2,8 @@
 
 > **NOT FOR CLINICAL USE — PROTOTYPE.** 합성(demo) 데이터만 사용. 선량 계산 없음. VariSeed plan을 변경하지 않음.
 
+화면 맨 위에는 케이스 코드와 날짜(케이스 등록일)가 표시됩니다(사용자 요청으로 경고 배너 대체). 그리드에는 US probe 원형 표시만 있고 부채꼴 회색 영역은 없습니다.
+
 VariSeed OR plan의 needle slot(plan 번호)과 제조사 needle 번호(물리 번호)를 맵핑·추적하는 오프라인 PWA 프로토타입입니다. 기준 스펙: *Prostate LDR I-125 Needle Allocation App Dev Spec v1.1*.
 
 ## 실행

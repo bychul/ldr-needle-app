@@ -171,8 +171,7 @@ export function PlanGrid({ state, slots, selectedId, selectedHole, swapFromId, o
       >
         <rect x={VB.x} y={VB.y} width={VB.w} height={VB.h} className="us-bg" />
         <g transform={transform} ref={gRef}>
-          {/* Synthetic ultrasound fan (visual only — not patient data) */}
-          <path d={`M ${toX(-3.6)} ${toY(5.9)} Q 0 ${toY(6.7)} ${toX(3.6)} ${toY(5.9)} L ${toX(1.3)} ${toY(-0.1)} L ${toX(-1.3)} ${toY(-0.1)} Z`} className="us-fan" />
+          {/* US probe marker (visual only) */}
           <path d={`M ${toX(-0.6)} ${toY(-0.1)} A 60 60 0 0 1 ${toX(0.6)} ${toY(-0.1)}`} className="us-probe" />
           {/* Template grid: red crosses every 0.5 cm; empty positions are tap / drop targets */}
           {COLUMNS.map((c) =>
