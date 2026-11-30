@@ -19,8 +19,11 @@ function precacheList(): Plugin {
   };
 }
 
+const BUILD_TIME = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 16).replace('T', ' ') + ' KST'
+
 export default defineConfig(({ mode }) => ({
   base: './',
+  define: { __BUILD_TIME__: JSON.stringify(BUILD_TIME) },
   plugins: [react(), ...(mode === 'single' ? [viteSingleFile()] : [precacheList()])],
   build: mode === 'single' ? { outDir: 'dist-single', copyPublicDir: false } : {},
   test: { include: ['src/**/*.test.ts'] },

@@ -23,7 +23,7 @@ self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
   if (req.mode === 'navigate') {
-    e.respondWith(fetch(req).catch(async () => (await caches.match(req, { ignoreSearch: true })) || caches.match('./index.html') || caches.match('./')));
+    e.respondWith(fetch(req, { cache: 'no-cache' }).catch(async () => (await caches.match(req, { ignoreSearch: true })) || caches.match('./index.html') || caches.match('./')));
     return;
   }
   e.respondWith(caches.match(req, { ignoreSearch: true }).then((m) => m || fetch(req)));

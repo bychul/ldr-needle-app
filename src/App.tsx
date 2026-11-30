@@ -44,6 +44,7 @@ export default function App() {
   const [toast, setToast] = useState<string>();
   const [menuOpen, setMenuOpen] = useState(false);
   const [pop, setPop] = useState<{ target: DropTarget; at: Anchor } | null>(null);
+  const [topUp, setTopUp] = useState<{ slotId: string; at: Anchor } | null>(null); // implant phase: move an added needle onto an implanted hole
   const toastTimer = useRef<number | undefined>(undefined);
 
   const version = activeVersion(state);
@@ -120,13 +121,14 @@ export default function App() {
   const tapSlot = (id: string, at?: Anchor) => {
     const s = slots.find((x) => x.id === id);
     if (!s) return;
+    setTopUp(null);
     if (mode === 'swap' && selectedId && id !== selectedId) {
       setDlg({ kind: 'confirmSwap', a: selectedId, b: id });
       return;
     }
     setMode('idle');
     if (s.implanted) { setPop(at ? { target: { hole: s.hole }, at } : null); return; } // implanted: offer an extra needle at the same hole
-    if (phase === 'IMPLANT') { setPop(null); setSelectedId(id); return; }
+    if (phase === 'IMPLANT') { setPop(null); setSelectedId(id); setTopUp(s.addedInOr && at ? { slotId: id, at } : null); return; }
     setPop(at ? { target: { slotId: id }, at } : null);
     setSelectedId(id); // re-tap keeps selection (deselect with ✕) — avoids accidental toggles on touch
     setSeedTab(s.seedCount);
@@ -184,7 +186,7 @@ export default function App() {
               <div className="kebab-backdrop" onPointerDown={() => setMenuOpen(false)} />
               <div className="kebab-menu" role="menu">
                 <div className="km-info">Case <b>{state.caseCode}</b> · {version.label}</div>
-                <div className="km-info muted small">Prototype · not validated for clinical use</div>
+                <div className="km-info muted small">Prototype · not validated for clinical use · 버전 {__BUILD_TIME__}</div>
                 <div className="km-info">{counts}</div>
                 <label className="km-op">Operator <input value={state.operator} onChange={(e) => apply({ ok: true, state: { ...state, operator: e.target.value } })} /></label>
                 {([['grid', 'Plan Grid'], ['inventory', 'Case & Inventory'], ['implant', 'Implant Log / Export'], ['audit', `Audit log (${state.audit.length})`]] as [Tab, string][]).map(([k, label]) => (
@@ -204,8 +206,10 @@ export default function App() {
               <PlanGrid state={state} slots={slots} selectedId={selectedId} selectedHole={pop && 'hole' in pop.target ? pop.target.hole : undefined}
                 swapFromId={mode === 'swap' ? selectedId : undefined} onTapSlot={tapSlot} readOnly={phase === 'IMPLANT'}
                 showAnchors={phase === 'IMPLANT'}
-                onTapHole={(hole, at) => { setMode('idle'); setSelectedId(undefined); setPop({ target: { hole }, at }); }}
-                onDrop={dropOn} onViewChange={() => setPop(null)}>
+                onTapHole={(hole, at) => { setTopUp(null); setMode('idle'); setSelectedId(undefined); setPop({ target: { hole }, at }); }}
+                onDrop={(f, t) => { setTopUp(null); dropOn(f, t); }} onViewChange={() => { setPop(null); setTopUp(null); }}>
+                {topUp && phase === 'IMPLANT' && <TopUpMenu state={state} slotId={topUp.slotId} at={topUp.at} close={() => setTopUp(null)}
+                  onMove={(hole) => { const s = slots.find((x) => x.id === topUp.slotId)!; setTopUp(null); quick(movePosition(state, s.id, hole), `#${s.assignedPhysicalId} → ${hole} (이식된 위치 보충) · 화면번호 ${s.displayNumber} 유지`); }} />}
                 {pop && <QuickMenu state={state} target={pop.target} at={pop.at} close={() => setPop(null)}
                   onRemove={(slotId, id) => { if (quick(removePosition(state, slotId), id ? `Removed position (#${id} → Available) · numbers updated` : 'Position removed · numbers updated')) setSelectedId(undefined); }}
                   onPick={(n) => {
@@ -283,6 +287,45 @@ function caseDate(s: CaseState): string {
   const d = at ? new Date(at) : undefined;
   if (!d || Number.isNaN(d.getTime())) return '';
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+// ------------------------------------------------------------------ Seed top-up menu (implant phase, needle added in the OR)
+
+function TopUpMenu({ state, slotId, at, close, onMove }: { state: CaseState; slotId: string; at: Anchor; close: () => void; onMove: (hole: string) => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState({ left: at.left + 18, top: at.top - 20 });
+  useLayoutEffect(() => {
+    const el = ref.current;
+    const parent = el?.parentElement;
+    if (!el || !parent) return;
+    const W = parent.clientWidth, H = parent.clientHeight, w = el.offsetWidth, h = el.offsetHeight;
+    let left = at.left + 22;
+    if (left + w > W - 6) left = Math.max(6, at.left - 22 - w);
+    setPos({ left, top: Math.min(Math.max(6, at.top - 30), Math.max(6, H - h - 6)) });
+  }, [at.left, at.top]);
+  const act = activeSlots(state);
+  const slot = act.find((x) => x.id === slotId);
+  const holes = [...new Set(act.filter((x) => x.implanted).map((x) => x.hole))]
+    .filter((h) => h !== slot?.hole && act.filter((x) => x.hole === h).every((x) => x.implanted))
+    .map((h) => ({ h, n: Math.min(...act.filter((x) => x.hole === h).map((x) => x.displayNumber)) }))
+    .sort((a, b) => a.n - b.n);
+  const [hole, setHole] = useState(holes[0]?.h ?? '');
+  if (!slot || slot.implanted) return null;
+  return (
+    <div className="qmenu" ref={ref} style={{ left: pos.left, top: pos.top }} role="dialog" aria-label="Seed top-up" onPointerDown={(e) => e.stopPropagation()}>
+      <div className="qm-head"><span>화면 <b className="lg-plan">{slot.displayNumber}</b> · #{slot.assignedPhysicalId} · {slot.hole}</span><button className="x" onClick={close} aria-label="Close menu">✕</button></div>
+      <div className="qm-label">이식된 위치로 옮겨 보충 (화면번호 {slot.displayNumber} 유지)</div>
+      {holes.length ? (
+        <div className="qm-row">
+          <select aria-label="Implanted hole" value={hole} onChange={(e) => setHole(e.target.value)}>
+            {holes.map((x) => <option key={x.h} value={x.h}>{x.h} (화면 {x.n})</option>)}
+          </select>
+          <button className="primary" disabled={!hole} onClick={() => onMove(hole)}>옮기기</button>
+        </div>
+      ) : <div className="muted small">아직 모두 이식된 위치가 없습니다.</div>}
+      <div className="muted small">원을 이식된 원 위로 끌어 놓아도 됩니다.</div>
+    </div>
+  );
 }
 
 // ------------------------------------------------------------------ Quick menu (popover beside the tapped position)
