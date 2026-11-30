@@ -110,7 +110,6 @@ export type ErrorCode =
   | 'PLAN_NOT_REVIEWED'
   | 'VERIFICATION_FAILED'
   | 'NOTHING_TO_UNDO'
-  | 'ANCHOR_IN_PLACE'
   | 'INVALID_INPUT';
 
 export type DomainError = { code: ErrorCode; message: string };

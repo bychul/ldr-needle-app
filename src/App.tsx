@@ -1,6 +1,6 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
-  addSlotWithNeedle, activeSlots, activeVersion, allocationCsv, assignNeedle, candidatesFor, createPlanVersion, diffVersions, lockPlan, markImplanted, markImplantedQuick, setAnchorHole, insertAnchors, removeAnchor, anchorAt, planSummary, implantQueue, setPhase,
+  addSlotWithNeedle, activeSlots, activeVersion, allocationCsv, assignNeedle, candidatesFor, createPlanVersion, diffVersions, lockPlan, markImplanted, markImplantedQuick, setAnchorHole, insertAnchors, anchorAt, anchorSideLabel, movePosition, planSummary, implantQueue, setPhase,
   removePosition, replaceNeedle, setNeedleStatus, setPlanReviewed, swapAllocations, totals, undo, redo,
   type ReconItem, type RemoveDisposition, type SlotDraft,
 } from './domain/actions';
@@ -96,10 +96,15 @@ export default function App() {
     const from = slots.find((x) => x.id === fromId)!;
     if ('slotId' in target) {
       const to = slots.find((x) => x.id === target.slotId)!;
+      if (to.implanted) { // seed top-up: move the added needle onto the implanted hole
+        quick(movePosition(state, fromId, to.hole), `#${from.assignedPhysicalId} → ${to.hole} (이식된 위치 보충) · 화면번호 ${from.displayNumber} 유지`);
+        setSelectedId(fromId);
+        return;
+      }
       quick(swapAllocations(state, fromId, target.slotId, undefined, A), to.assignedPhysicalId ? `Swapped #${from.assignedPhysicalId} ⇄ #${to.assignedPhysicalId}` : `Moved #${from.assignedPhysicalId} → slot ${to.displayNumber}`);
       setSelectedId(target.slotId);
     } else {
-      quick(addSlotWithNeedle(state, target.hole, from.assignedPhysicalId!, { fromSlotId: fromId }), `Moved #${from.assignedPhysicalId} → ${target.hole} · old position removed · numbers updated`);
+      quick(movePosition(state, fromId, target.hole), `#${from.assignedPhysicalId} → ${target.hole} · 화면번호 ${from.displayNumber} 유지`);
     }
   };
   const run = (r: Result, okMsg?: string) => {
@@ -219,7 +224,7 @@ export default function App() {
                   onImplant={(slotId) => { const s = slots.find((x) => x.id === slotId)!; quick(markImplantedQuick(state, slotId), `#${s.assignedPhysicalId} implanted at ${s.hole}`); }}
                 />}
               </PlanGrid>
-              {phase === 'IMPLANT' ? <div className="muted small hint-line">시술 단계: 플랜이 고정되어 있습니다. 원을 누르면 호출 위치로 이동합니다. 남은 needle을 추가 삽입하려면 빈 <b>+</b>를 누르세요(다음 번호로 추가).</div> : <div className="muted small hint-line">Tap a needle for Remove / Replace. Drag a needle onto another needle to swap, or onto an empty <b>+</b> to move it. Tap an empty <b>+</b> to add a needle there.</div>}
+              {phase === 'IMPLANT' ? <div className="muted small hint-line">시술 단계: 플랜이 고정되어 있습니다. 원을 누르면 호출 위치로 이동합니다. 남은 needle을 추가 삽입하려면 빈 <b>+</b>를 누르세요(다음 번호로 추가). 이식된 위치에 보충할 때는 빈 <b>+</b>에 먼저 추가한 뒤 그 니들을 이식된 원 위로 끌어 옮기세요(번호 유지).</div> : <div className="muted small hint-line">Tap a needle for Remove / Replace. Drag a needle onto another needle to swap, or onto an empty <b>+</b> to move it (display number kept). Tap an empty <b>+</b> to add a needle there.</div>}
               {mode === 'swap' && <div className="mode-hint">Swap mode: tap the second allocated slot. <button onClick={() => setMode('idle')}>Cancel</button></div>}
             </section>
             <aside className="right">
@@ -228,7 +233,7 @@ export default function App() {
                   onGo={(id) => setSelectedId(id)} onImplant={implantAndNext}
                   onAnchorSet={(side, hole) => quick(setAnchorHole(state, side, hole), `Anchor ${side} → ${hole}`)}
                   onAnchorsInsert={() => quick(insertAnchors(state), 'Anchoring needles inserted (logged)')}
-                  onAnchorRemove={(hole) => quick(removeAnchor(state, hole), `Anchoring needle removed from ${hole}`)} />
+                />
                 <SeedSummaryPanel state={state} />
               </>) : (<>
               <SeedSummaryPanel state={state} />
@@ -366,28 +371,30 @@ function AnchorSetup({ state, queue, onSet, onInsert }: { state: CaseState; queu
   const holes = [...new Map(queue.filter((x) => !x.implanted).map((x) => [x.hole, x])).values()];
   return (
     <div className="co-anchor">
-      <h4>⚓ 앵커링 니들 먼저 삽입</h4>
+      <h4>⚓ 1단계: 앵커링 니들 먼저 삽입</h4>
       {(['L', 'R'] as const).map((side) => {
         const a = state.anchors!.find((x) => x.side === side);
         if (!a) return null;
+        const at = queue.find((x) => x.hole === a.hole && !x.implanted);
         return (
           <div className="an-row" key={side}>
-            <b>{side === 'L' ? '좌' : '우'}</b>
+            <b className="an-side">{anchorSideLabel(side)}</b>
             {a.status === 'PLANNED' ? (
-              <select aria-label={`Anchor ${side} hole`} value={a.hole} onChange={(e) => onSet(side, e.target.value)}>
-                {holes.map((x) => <option key={x.hole} value={x.hole}>{x.hole} (화면 {x.displayNumber})</option>)}
+              <select aria-label={`Anchor ${anchorSideLabel(side)} hole`} value={a.hole} onChange={(e) => onSet(side, e.target.value)}>
+                {holes.map((x) => <option key={x.hole} value={x.hole}>{x.hole} (화면 {x.displayNumber} · #{x.assignedPhysicalId})</option>)}
               </select>
             ) : <span>{a.hole} · 삽입됨</span>}
+            {at && <span className="an-needle">Needle <b>#{at.assignedPhysicalId}</b></span>}
           </div>
         );
       })}
-      <button className="btn-anchor" onClick={onInsert}>앵커 {planned.length}개 삽입 완료 ✓</button>
-      <div className="muted small">추천 위치입니다. 위치는 위 목록에서 바꾸세요(그리드에는 표시만 됩니다). 소스가 아닌 고정용 니들이라 재고에는 영향이 없습니다.</div>
+      <button className="btn-anchor" onClick={onInsert}>앵커링 완료 ✓ ({planned.length}개 삽입)</button>
+      <div className="muted small">Rt/Lt는 환자 기준입니다(화면 왼쪽 = 환자 Rt). 앵커 위치에 계획된 소스 니들을 먼저 삽입하고, 2단계에서 화면번호 순서대로 진행하다 그 차례가 되면 이미 꽂힌 니들로 implant합니다. 위치는 목록에서 바꾸세요(추천값).</div>
     </div>
   );
 }
 
-function CallOut({ state, queue, current, onGo, onImplant, onAnchorSet, onAnchorsInsert, onAnchorRemove }: { state: CaseState; queue: PlanSlot[]; current?: PlanSlot; onGo: (id: string) => void; onImplant: (id: string) => void; onAnchorSet: (side: 'L' | 'R', hole: string) => void; onAnchorsInsert: () => void; onAnchorRemove: (hole: string) => void }) {
+function CallOut({ state, queue, current, onGo, onImplant, onAnchorSet, onAnchorsInsert }: { state: CaseState; queue: PlanSlot[]; current?: PlanSlot; onGo: (id: string) => void; onImplant: (id: string) => void; onAnchorSet: (side: 'L' | 'R', hole: string) => void; onAnchorsInsert: () => void }) {
   const done = queue.filter((x) => x.implanted).length;
   if (!current) return <div className="panel callout"><div className="co-done">✓ 전체 {queue.length}개 이식 완료</div></div>;
   const i = queue.findIndex((x) => x.id === current.id);
@@ -404,12 +411,10 @@ function CallOut({ state, queue, current, onGo, onImplant, onAnchorSet, onAnchor
       <div className="co-line"><span className="co-label">스크럽 간호사 · Needle</span><span className="co-needle">#{current.assignedPhysicalId ?? '—'}</span></div>
       <div className="co-line"><span className="co-label">수술의사 · 위치</span><span className="co-hole">{current.hole}</span></div>
       <div className="co-seeds">{current.seedCount} seed{current.seedCount > 1 ? 's' : ''}{current.implanted ? ' · 🔒 이식됨' : ''}</div>
-      {anchorHere && <div className="co-anchor-warn" role="alert">⚓ {current.hole} 앵커링 니들({anchorHere.side === 'L' ? '좌' : '우'})을 먼저 빼고, 그다음 #{current.assignedPhysicalId} 니들을 넣으세요</div>}
+      {anchorHere && <div className="co-anchor-warn" role="alert">⚓ {anchorSideLabel(anchorHere.side)} 앵커 #{current.assignedPhysicalId} 니들은 이미 {current.hole}에 삽입되어 있습니다. 니들 전달 없이 그대로 implant하세요.</div>}
       <div className="co-actions">
         <button onClick={() => prev && onGo(prev.id)} disabled={!prev} aria-label="Previous position">◀</button>
-        {anchorHere
-          ? <button className="btn-anchor big-btn" onClick={() => onAnchorRemove(current.hole)}>⚓ 앵커 제거 ✓</button>
-          : <button className="primary big-btn" disabled={current.implanted || !current.assignedPhysicalId} onClick={() => onImplant(current.id)}>Implanted ✓ 다음</button>}
+        <button className="primary big-btn" disabled={current.implanted || !current.assignedPhysicalId} onClick={() => onImplant(current.id)}>{anchorHere ? '⚓ Implanted ✓ 다음' : 'Implanted ✓ 다음'}</button>
         <button onClick={() => nxt && onGo(nxt.id)} disabled={!nxt} aria-label="Next position">▶</button>
       </div>
       {upcoming.length > 0 && (
@@ -417,7 +422,7 @@ function CallOut({ state, queue, current, onGo, onImplant, onAnchorSet, onAnchor
           <div className="muted small">다음 순서</div>
           {upcoming.map((x) => (
             <button key={x.id} className="co-row" onClick={() => onGo(x.id)}>
-              <span className="lg-plan">{x.displayNumber}</span><span>#{x.assignedPhysicalId}</span><span>{x.hole}{inserted(x.hole) ? ' ⚓' : ''}</span><span className="muted">{x.seedCount}s</span>
+              <span className="lg-plan">{x.displayNumber}</span><span>#{x.assignedPhysicalId}</span><span>{x.hole}{inserted(x.hole) ? ` ⚓${anchorSideLabel(anchorAt(state, x.hole)!.side)}` : ''}</span><span className="muted">{x.seedCount}s</span>
             </button>
           ))}
         </div>

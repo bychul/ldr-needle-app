@@ -4,7 +4,7 @@ import { buildDemoCase as demo, buildInventory } from './demo';
 const buildDemoCase = () => demo({ preallocate: false });
 import {
   addSlotWithNeedle, removePosition, activeSlots, assignNeedle, candidatesFor, createPlanVersion, diffVersions, draftsFromActive, lockPlan, markImplanted,
-  removeAllocation, replaceNeedle, setNeedleStatus, swapAllocations, totals, undo, redo, markImplantedQuick, setPhase, planSummary, implantQueue, validateSlotDrafts, suggestAnchors, setAnchorHole, insertAnchors, removeAnchor, anchorAt,
+  removeAllocation, replaceNeedle, setNeedleStatus, swapAllocations, totals, undo, redo, markImplantedQuick, setPhase, planSummary, implantQueue, validateSlotDrafts, suggestAnchors, setAnchorHole, insertAnchors, anchorAt, anchorSideLabel, movePosition,
 } from './actions';
 import type { CaseState, Result } from './types';
 
@@ -433,15 +433,16 @@ describe('adaptive OR changes (user request 2026-11-29)', () => {
     s = ok(markImplanted(s, at('c3.0')!.id, '1', V));
     expect(removePosition(s, at('c3.0')!.id).ok).toBe(false); // implanted position is locked
   });
-  it('drags an allocated needle to a new position: old position removed, numbers updated', () => {
+  it('moving a position keeps its display number (VariSeed): no renumbering', () => {
     let s = demo();
-    const src = activeSlots(s).find((x) => x.displayNumber === 7)!; // b2.0
-    s = ok(addSlotWithNeedle(s, 'B2.0', '7', { fromSlotId: src.id }));
-    expect(activeSlots(s).find((x) => x.id === src.id)).toBeUndefined();
-    const moved = activeSlots(s).find((x) => x.hole === 'B2.0')!;
-    expect(moved.assignedPhysicalId).toBe('7');
-    expect(moved.displayNumber).toBe(7);
+    const src = slotNo(s, 1); // c3.0
+    s = ok(movePosition(s, src.id, 'f1.0'));
+    const moved = activeSlots(s).find((x) => x.id === src.id)!;
+    expect([moved.hole, moved.displayNumber, moved.assignedPhysicalId]).toEqual(['f1.0', 1, '1']);
+    expect(slotNo(s, 2).hole).toBe('d3.0');
     expect(activeSlots(s)).toHaveLength(21);
+    expect(movePosition(s, src.id, 'd3.0').ok).toBe(false); // occupied
+    expect(s.audit.at(-1)!.action).toBe('MOVE_POSITION');
     expect(totals(s).reconciles).toBe(true);
   });
 });
@@ -579,21 +580,17 @@ describe('anchoring needles (implant phase)', () => {
     s = ok(undo(s));
     expect(s.anchors!.find((a) => a.side === 'L')!.hole).toBe('b1.5');
   });
-  it('inserted anchor blocks the source at that hole until removed; inventory untouched', () => {
+  it('two steps: anchor needles (the planned source needles) go in first, then are implanted in their turn', () => {
     let s = ok(setPhase(demo(), 'IMPLANT'));
+    expect(s.anchors!.map((a) => anchorSideLabel(a.side))).toEqual(['Rt', 'Lt']); // screen left = patient right
     s = ok(insertAnchors(s));
     expect(s.anchors!.every((a) => a.status === 'INSERTED')).toBe(true);
     expect(setAnchorHole(s, 'L', 'b2.0').ok).toBe(false);
     for (const x of implantQueue(s).slice(0, 10)) s = ok(markImplantedQuick(s, x.id));
-    const r = markImplantedQuick(s, slotNo(s, 11).id);
-    expect(!r.ok && r.error.code).toBe('ANCHOR_IN_PLACE');
-    s = ok(removeAnchor(s, 'b1.5'));
-    expect(anchorAt(s, 'b1.5')).toBeUndefined();
-    s = ok(markImplantedQuick(s, slotNo(s, 11).id));
-    expect(s.audit.map((e) => e.action)).toContain('ANCHOR_REMOVED');
-    expect(totals(s).reconciles).toBe(true);
-    s = ok(undo(ok(undo(s))));
+    s = ok(markImplantedQuick(s, slotNo(s, 11).id)); // anchor hole: needle already in, implant there
+    expect(s.needles['11'].status).toBe('IMPLANTED');
     expect(anchorAt(s, 'b1.5')!.status).toBe('INSERTED');
+    expect(totals(s).reconciles).toBe(true);
   });
   it('anchors survive return to planning when their holes remain', () => {
     let s = ok(insertAnchors(ok(setPhase(demo(), 'IMPLANT'))));
@@ -637,5 +634,29 @@ describe('source defaults and strength', () => {
     expect(validateNewCase({ ...base, sourceStrengthU: 0.489 }).join()).toMatch(/0.49 and 0.5/);
     expect(validateNewCase({ ...base, sourceStrengthU: 0.52 }).join()).toMatch(/Strength/);
     expect(validateNewCase({ ...base, sourceModel: ' ' }).join()).toMatch(/Source model/);
+  });
+});
+
+describe('seed top-up after the adaptive plan', () => {
+  it('add a needle at a free hole (next number), then move it onto an implanted hole — number kept', () => {
+    let s = ok(setPhase(demo(), 'IMPLANT'));
+    for (const x of implantQueue(s)) s = ok(markImplantedQuick(s, x.id));
+    s = ok(addSlotWithNeedle(s, 'c3.5', '22'));
+    const added = activeSlots(s).find((x) => x.assignedPhysicalId === '22')!;
+    expect(added.displayNumber).toBe(22);
+    s = ok(movePosition(s, added.id, 'c3.0')); // c3.0 = #1, implanted
+    const moved = activeSlots(s).find((x) => x.id === added.id)!;
+    expect([moved.hole, moved.displayNumber]).toEqual(['c3.0', 22]);
+    expect(s.audit.at(-1)!.action).toBe('MOVE_TO_IMPLANTED_POSITION');
+    s = ok(markImplantedQuick(s, added.id));
+    expect(activeSlots(s).filter((x) => x.hole === 'c3.0').every((x) => x.implanted)).toBe(true);
+    expect(totals(s).reconciles).toBe(true);
+  });
+  it('in the implant phase planned positions cannot move; added needles cannot go onto a hole with a pending needle', () => {
+    let s = ok(setPhase(demo(), 'IMPLANT'));
+    expect(movePosition(s, slotNo(s, 2).id, 'c3.5').ok).toBe(false);
+    s = ok(addSlotWithNeedle(s, 'c3.5', '22'));
+    const added = activeSlots(s).find((x) => x.assignedPhysicalId === '22')!;
+    expect(movePosition(s, added.id, 'd3.0').ok).toBe(false); // #2 not implanted yet
   });
 });

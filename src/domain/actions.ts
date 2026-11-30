@@ -374,7 +374,6 @@ export function markImplantedQuick(s: CaseState, slotId: string): Result {
   if (isErr(slot)) return { ok: false, error: slot };
   if (slot.implanted) return fail('SLOT_IMPLANTED', `Position ${slot.displayNumber} already implanted`);
   if (!slot.assignedPhysicalId) return fail('SLOT_EMPTY', 'No needle loaded at this position');
-  if (anchorAt(s, slot.hole)?.status === 'INSERTED') return fail('ANCHOR_IN_PLACE', `Anchoring needle is still in ${slot.hole} — remove it before implanting #${slot.assignedPhysicalId}`);
   const needle = s.needles[slot.assignedPhysicalId];
   const next = clone(s);
   next.slots.find((x) => x.id === slotId)!.implanted = true;
@@ -413,6 +412,13 @@ export function markImplanted(s: CaseState, slotId: string, confirmNeedleId: str
 
 // ------------------------------------------------------------------ Anchoring needles (implant phase)
 
+/**
+ * Anchoring needles (user workflow, 2026-11-30): right after the final plan, the source needles planned for the two
+ * anchor holes are inserted first (step 1, "anchored"). Implant then runs in display order; when the call-out reaches
+ * an anchor hole the needle is already in place and its seeds are implanted there (step 2). Nothing is pulled out.
+ * Side is stored as screen side ('L' = screen left); labels are patient-based: screen left = patient Rt, right = Lt.
+ */
+export const anchorSideLabel = (side: 'L' | 'R'): 'Rt' | 'Lt' => (side === 'L' ? 'Rt' : 'Lt');
 export const anchorAt = (s: CaseState, hole: string): AnchorNeedle | undefined => (s.anchors ?? []).find((a) => a.hole === hole && a.status !== 'REMOVED');
 
 /**
@@ -462,13 +468,39 @@ export function insertAnchors(s: CaseState): Result {
   return { ok: true, state: commitUndoable(s, next, 'ANCHORS_INSERTED', { anchors: planned.map((a) => a.hole) }, { status: 'INSERTED' }) };
 }
 
-/** Pull the anchoring needle out of a hole when the call-out reaches it, so the source needle can go in. */
-export function removeAnchor(s: CaseState, hole: string): Result {
-  const a = (s.anchors ?? []).find((x) => x.hole === hole && x.status === 'INSERTED');
-  if (!a) return fail('NOT_FOUND', `No inserted anchoring needle at ${hole}`);
+
+/**
+ * Move a position to another template hole, keeping its display number and needle (VariSeed keeps the number of a
+ * moved needle). Target: an empty hole, or (implant phase) a hole whose needles are all implanted — used to top up
+ * seeds at an implanted position: add a needle at a free hole first, then move it onto the implanted hole.
+ * In the implant phase only positions added in the OR (not yet implanted) may move; the final plan stays fixed.
+ */
+export function movePosition(s: CaseState, slotId: string, hole: string, reason?: string): Result {
+  const v = activeVersion(s);
+  if (v.status === 'LOCKED') return fail('PLAN_LOCKED', `${v.label} is LOCKED`);
+  const slot = findActiveSlot(s, slotId);
+  if (isErr(slot)) return { ok: false, error: slot };
+  if (slot.implanted) return fail('SLOT_IMPLANTED', 'Implanted needles cannot be moved');
+  const implantPhase = s.phase === 'IMPLANT';
+  if (implantPhase && !slot.addedInOr) return fail('IMPLANT_PHASE', 'Implant phase: only needles added in the OR can be moved (the final plan is fixed)');
+  const p = parseHole(hole);
+  if (!p) return fail('INVALID_INPUT', `${hole} is not a template position`);
+  const norm = `${p.col}${p.row.toFixed(1)}`;
+  if (norm === slot.hole) return fail('INVALID_INPUT', `Already at ${norm}`);
+  const atHole = activeSlots(s).filter((x) => x.hole === norm);
+  if (atHole.some((x) => !x.implanted)) return fail('SLOT_OCCUPIED', `${norm} already has a needle that is not implanted`);
+  if (atHole.length && !implantPhase) return fail('SLOT_OCCUPIED', `${norm} is occupied`);
+  if ((s.anchors ?? []).some((a) => a.hole === slot.hole && a.status === 'INSERTED')) return fail('INVALID_INPUT', `${slot.hole} holds an inserted anchoring needle`);
   const next = clone(s);
-  next.anchors = next.anchors!.map((x) => (x.hole === hole && x.side === a.side ? { ...x, status: 'REMOVED' as const } : x));
-  return { ok: true, state: commitUndoable(s, next, 'ANCHOR_REMOVED', { side: a.side, hole, status: 'INSERTED' }, { side: a.side, hole, status: 'REMOVED' }) };
+  const ns = next.slots.find((x) => x.id === slotId)!;
+  ns.hole = norm;
+  return {
+    ok: true,
+    state: commitUndoable(s, next, atHole.length ? 'MOVE_TO_IMPLANTED_POSITION' : 'MOVE_POSITION',
+      { slot: slot.displayNumber, hole: slot.hole, needle: slot.assignedPhysicalId ?? null },
+      { slot: slot.displayNumber, hole: norm, needle: slot.assignedPhysicalId ?? null, topUp: atHole.length ? atHole.map((x) => x.assignedPhysicalId) : undefined },
+      reason ?? (atHole.length ? 'Seed top-up at an implanted position (number kept)' : 'Position moved — display number kept (VariSeed behaviour)')),
+  };
 }
 
 /** Change inventory status of an unassigned needle (e.g. quarantine, damaged). Never for IMPLANTED/RESERVED. */

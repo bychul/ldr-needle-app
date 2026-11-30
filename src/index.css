@@ -292,3 +292,6 @@ tr.csv-bad td { color: #ff8a7a; }
 .nc-err { color: #ff8a7a; margin-top: 4px; }
 .nc-row { align-items: end; }
 .nc-field { white-space: nowrap; }
+.co-anchor .an-side { min-width: 26px; color: #e0b400; }
+.co-anchor .an-needle { color: var(--muted); }
+.co-anchor .an-needle b { color: var(--text); font-size: 16px; }

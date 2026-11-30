@@ -1,6 +1,7 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { COLUMNS, ROWS, parseHole } from '../domain/template';
 import type { CaseState, PlanSlot } from '../domain/types';
+import { anchorSideLabel } from '../domain/actions';
 
 const PX = 100; // px per cm in SVG user space
 const R = 17; // needle circle radius (hit area is a larger 48×50 box)
@@ -67,16 +68,21 @@ export function PlanGrid({ state, slots, selectedId, selectedHole, swapFromId, o
     if (h) return { hole: h };
     return undefined;
   };
+  // Implant phase (readOnly): only needles added in the OR may be dragged, to a free hole or onto an implanted
+  // position (seed top-up). Planning: any loaded needle; drop on a needle = swap, on a free hole = move.
   const draggable = (slotId?: string) => {
-    if (readOnly) return undefined;
     const s = slots.find((x) => x.id === slotId);
-    return s && s.assignedPhysicalId && !s.implanted ? s : undefined;
+    if (!s || !s.assignedPhysicalId || s.implanted) return undefined;
+    return readOnly && !s.addedInOr ? undefined : s;
   };
   const validTarget = (fromId: string, t?: DropTarget) => {
     if (!t) return false;
     if ('hole' in t) return true;
     const s = slots.find((x) => x.id === t.slotId);
-    return !!s && s.id !== fromId && !s.implanted;
+    const from = slots.find((x) => x.id === fromId);
+    if (!s || !from || s.id === fromId) return false;
+    if (readOnly) return s.implanted && s.hole !== from.hole && slots.filter((x) => x.hole === s.hole).every((x) => x.implanted);
+    return !s.implanted;
   };
 
   const onPointerDown = (e: React.PointerEvent) => {
@@ -208,7 +214,7 @@ export function PlanGrid({ state, slots, selectedId, selectedHole, swapFromId, o
               s.plannedSeedCount !== undefined ? 'seed-changed' : '', s.addedInOr ? 'added' : '',
               selectedId === s.id ? 'selected' : '', swapFromId === s.id ? 'swap-from' : '',
               drag?.fromId === s.id ? 'drag-src' : '', dragTarget ? 'drop-target' : ''].join(' ');
-            const anchor = showAnchors && stackIdx === 0 ? (state.anchors ?? []).find((a) => a.hole === s.hole && a.status !== 'REMOVED') : undefined;
+            const anchor = showAnchors && stackIdx === 0 && !s.implanted ? (state.anchors ?? []).find((a) => a.hole === s.hole && a.status !== 'REMOVED') : undefined;
             const label = `${anchor ? `Anchoring needle ${anchor.side} ${anchor.status.toLowerCase()}, ` : ''}Plan ${s.displayNumber}, hole ${s.hole}, ${s.seedCount} seed${s.seedCount > 1 ? 's' : ''}${s.plannedSeedCount !== undefined ? ` (pre-plan ${s.plannedSeedCount})` : ''}, ${needle ? `needle ${needle.id}${s.implanted ? ' implanted' : ''}` : 'unallocated'}${s.addedInOr ? ', added in OR' : ''}`;
             return (
               <g key={s.id} data-slot={s.id} className={cls} tabIndex={0} role="button" aria-label={label} aria-pressed={selectedId === s.id}
@@ -217,7 +223,7 @@ export function PlanGrid({ state, slots, selectedId, selectedHole, swapFromId, o
                 {dragTarget && <circle cx={x} cy={y} r={R + 7} className="drop-ring" />}
                 <circle cx={x} cy={y} r={R} className="body" />
                 {anchor && <circle cx={x} cy={y} r={R + 5} className={`anchor-ring ${anchor.status === 'INSERTED' ? 'in' : 'planned'}`} />}
-                {anchor && <text x={x - R - 6} y={y + 6} className={`anchor-tag ${anchor.status === 'INSERTED' ? 'in' : 'planned'}`}>⚓{anchor.side}</text>}
+                {anchor && <text x={x - R - 6} y={y + 6} className={`anchor-tag ${anchor.status === 'INSERTED' ? 'in' : 'planned'}`}>⚓{anchorSideLabel(anchor.side)}</text>}
                 {s.implanted && <path d={`M ${x - R * 0.7} ${y + R * 0.7} L ${x + R * 0.7} ${y - R * 0.7}`} className="implant-hatch" />}
                 <rect x={x - BW} y={y - R - BH} width={BW} height={BH} className="box-plan" />
                 <rect x={x} y={y - R - BH} width={BW} height={BH} className="box-seed" />
