@@ -55,7 +55,7 @@ input, select, textarea { font: inherit; color: var(--text); background: #0b0e12
 .plane-bar b { min-width: 2ch; text-align: center; font-size: 1.2rem; color: var(--green); }
 .plane-bar button { min-width: 44px; padding: 4px; }
 .grid-wrap { position: relative; flex: 1; min-height: 300px; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
-.plan-svg { width: 100%; height: 100%; display: block; touch-action: none; user-select: none; -webkit-user-select: none; }
+.plan-svg { background: #050607; width: 100%; height: 100%; display: block; touch-action: none; user-select: none; -webkit-user-select: none; }
 .us-bg { fill: #050607; }
 .us-fan { fill: #2a2d31; opacity: .55; }
 .us-probe { fill: none; stroke: #8a8f96; stroke-width: 3; }

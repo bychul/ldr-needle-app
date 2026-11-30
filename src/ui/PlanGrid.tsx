@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { COLUMNS, ROWS, parseHole } from '../domain/template';
 import type { CaseState, PlanSlot } from '../domain/types';
 import { anchorSideLabel } from '../domain/actions';
@@ -44,6 +44,25 @@ export function PlanGrid({ state, slots, selectedId, selectedHole, swapFromId, o
   const gRef = useRef<SVGGElement>(null);
   const [view, setViewRaw] = useState<View>({ k: 1 });
   const [drag, setDrag] = useState<Drag | null>(null);
+  // Visible area in SVG user units (the element is usually wider/taller than the viewBox, xMidYMid meet).
+  // The black background and the axis strips follow this area, so zoomed crosses never extend past them.
+  const [vis, setVis] = useState({ x0: VB.x, y0: VB.y, x1: VB.x + VB.w, y1: VB.y + VB.h });
+  useLayoutEffect(() => {
+    const el = svgRef.current;
+    if (!el) return;
+    const update = () => {
+      const W = el.clientWidth, H = el.clientHeight;
+      if (!W || !H) return;
+      const s = Math.min(W / VB.w, H / VB.h);
+      const vw = W / s, vh = H / s;
+      const x0 = VB.x - (vw - VB.w) / 2, y0 = VB.y - (vh - VB.h) / 2;
+      setVis({ x0, y0, x1: x0 + vw, y1: y0 + vh });
+    };
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
   const pointers = useRef(new Map<number, { x: number; y: number }>());
   const gesture = useRef<{ moved: boolean; multi: boolean; startDist?: number; startK?: number; last?: { x: number; y: number }; start?: { x: number; y: number }; slotId?: string }>({ moved: false, multi: false });
 
@@ -175,7 +194,7 @@ export function PlanGrid({ state, slots, selectedId, selectedHole, swapFromId, o
         role="application"
         aria-label="Plan grid. Tab to a needle or template position and press Enter."
       >
-        <rect x={VB.x} y={VB.y} width={VB.w} height={VB.h} className="us-bg" />
+        <rect x={vis.x0} y={vis.y0} width={vis.x1 - vis.x0} height={vis.y1 - vis.y0} className="us-bg" />
         <g transform={transform} ref={gRef}>
           {/* US probe marker (visual only) */}
           <path d={`M ${toX(-0.6)} ${toY(-0.1)} A 60 60 0 0 1 ${toX(0.6)} ${toY(-0.1)}`} className="us-probe" />
@@ -242,14 +261,14 @@ export function PlanGrid({ state, slots, selectedId, selectedHole, swapFromId, o
         </g>
         {/* Fixed axis strips (do not zoom); label positions follow the zoom about D1.0 */}
         <g className="axis" pointerEvents="none">
-          <rect x={VB.x} y={VB.y} width={LABEL_STRIP_W} height={LABEL_STRIP_TOP - VB.y} className="axis-strip" />
+          <rect x={vis.x0} y={vis.y0} width={LABEL_STRIP_W} height={LABEL_STRIP_TOP - vis.y0} className="axis-strip" />
           {COLUMNS.map((c) => {
             const x = sx(toX(parseHole(`${c}1.0`)!.x));
-            return x > VB.x + LABEL_STRIP_W - 4 && x < VB.x + VB.w - 8 ? <text key={c} x={x} y={toY(0.35)} className="col-label">{c}</text> : null;
+            return x > vis.x0 + LABEL_STRIP_W - 4 && x < vis.x1 - 8 ? <text key={c} x={x} y={toY(0.35)} className="col-label">{c}</text> : null;
           })}
           {ROWS.map((r) => {
             const y = sy(toY(r));
-            return y > VB.y + 10 && y < LABEL_STRIP_TOP ? <text key={r} x={VB.x + LABEL_STRIP_W / 2} y={y + 7} className="row-label">{r.toFixed(1)}</text> : null;
+            return y > vis.y0 + 10 && y < LABEL_STRIP_TOP ? <text key={r} x={vis.x0 + LABEL_STRIP_W / 2} y={y + 7} className="row-label">{r.toFixed(1)}</text> : null;
           })}
         </g>
       </svg>
