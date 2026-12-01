@@ -7,11 +7,13 @@ const PX = 100; // px per cm in SVG user space
 const R = 17; // needle circle radius (hit area is a larger 48×50 box)
 const BW = 17; // width of each label box (VariSeed style: [plan#][seeds] above the circle)
 const BH = 15;
-const VB = { x: -380, y: -605, w: 760, h: 620 }; // x: -3.8..3.8 cm, y: -0.15..6.05 cm (flipped)
+const VB = { x: -380, y: -585, w: 760, h: 600 }; // x: -3.8..3.8 cm, y: -0.15..5.85 cm (flipped): initial view shows rows up to 5.5
 const toX = (cm: number) => cm * PX;
 const toY = (cm: number) => -cm * PX;
 const DRAG_START_PX = 10;
 const K_MAX = 3;
+const INITIAL_TOP_ROW = 5.5; // rows 6.0–7.0 are drawn only when zoomed out (k < 1)
+const TOP_ROW_Y = -7.0 * PX; // template upper bound; zooming out (k < 1) is allowed until row 7.0 is on screen
 // Zoom pivot (user request): D1.0 stays fixed on screen; the grid grows sideways and upward only.
 const PIVOT = { x: 0, y: -1.0 * PX };
 const LABEL_STRIP_W = 52; // left strip for row labels (stays fixed while zooming)
@@ -63,6 +65,8 @@ export function PlanGrid({ state, slots, selectedId, selectedHole, swapFromId, o
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
+  const kMin = Math.min(0.85, (PIVOT.y - (vis.y0 + 28)) / (PIVOT.y - TOP_ROW_Y));
+  const clampK = (k: number) => Math.min(K_MAX, Math.max(kMin, k));
   const pointers = useRef(new Map<number, { x: number; y: number }>());
   const gesture = useRef<{ moved: boolean; multi: boolean; startDist?: number; startK?: number; last?: { x: number; y: number }; start?: { x: number; y: number }; slotId?: string }>({ moved: false, multi: false });
 
@@ -125,7 +129,7 @@ export function PlanGrid({ state, slots, selectedId, selectedHole, swapFromId, o
     if (pointers.current.size >= 2 && g.startDist) {
       const [a, b] = [...pointers.current.values()];
       const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-      const k = Math.min(K_MAX, Math.max(1, (g.startK ?? 1) * (Math.hypot(a.x - b.x, a.y - b.y) / g.startDist)));
+      const k = clampK((g.startK ?? 1) * (Math.hypot(a.x - b.x, a.y - b.y) / g.startDist));
       g.last = mid;
       setView(() => ({ k }));
       return;
@@ -163,7 +167,7 @@ export function PlanGrid({ state, slots, selectedId, selectedHole, swapFromId, o
   };
 
   const onWheel = (e: React.WheelEvent) => {
-    const k = Math.min(K_MAX, Math.max(1, view.k * (e.deltaY < 0 ? 1.15 : 1 / 1.15)));
+    const k = clampK(view.k * (e.deltaY < 0 ? 1.15 : 1 / 1.15));
     setView(() => ({ k }));
   };
 
@@ -203,7 +207,7 @@ export function PlanGrid({ state, slots, selectedId, selectedHole, swapFromId, o
           <path d={`M ${toX(-0.6)} ${toY(-0.1)} A 60 60 0 0 1 ${toX(0.6)} ${toY(-0.1)}`} className="us-probe" />
           {/* Template grid: red crosses every 0.5 cm; empty positions are tap / drop targets */}
           {COLUMNS.map((c) =>
-            ROWS.map((r) => {
+            ROWS.filter((r) => r <= INITIAL_TOP_ROW || view.k < 1).map((r) => {
               const hole = `${c}${r.toFixed(1)}`;
               const p = parseHole(hole)!;
               const x = toX(p.x);
@@ -269,15 +273,15 @@ export function PlanGrid({ state, slots, selectedId, selectedHole, swapFromId, o
             const x = sx(toX(parseHole(`${c}1.0`)!.x));
             return x > stripX + LABEL_STRIP_W - 4 && x < vis.x1 - 8 ? <text key={c} x={x} y={toY(0.35)} className="col-label">{c}</text> : null;
           })}
-          {ROWS.map((r) => {
+          {ROWS.filter((r) => r <= INITIAL_TOP_ROW || view.k < 1).map((r) => {
             const y = sy(toY(r));
             return y > vis.y0 + 10 && y < LABEL_STRIP_TOP ? <text key={r} x={rowLabelX} y={y + 7} className="row-label">{r.toFixed(1)}</text> : null;
           })}
         </g>
       </svg>
       <div className="zoom-ctl">
-        <button onClick={() => setView((v) => ({ k: Math.min(K_MAX, v.k * 1.25) }))} aria-label="Zoom in">＋</button>
-        <button onClick={() => setView((v) => ({ k: Math.max(1, v.k / 1.25) }))} aria-label="Zoom out">－</button>
+        <button onClick={() => setView((v) => ({ k: clampK(v.k * 1.25) }))} aria-label="Zoom in">＋</button>
+        <button onClick={() => setView((v) => ({ k: clampK(v.k / 1.25) }))} aria-label="Zoom out">－</button>
         <button onClick={() => setView(() => ({ k: 1 }))} aria-label="Reset view">⟲</button>
       </div>
       <div className="legend">

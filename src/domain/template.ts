@@ -1,7 +1,7 @@
 // B-K template geometry (synthetic). Uppercase columns at whole cm, lowercase at half cm.
 // Labels are case-sensitive: 'C' (-1.0 cm) and 'c' (-0.5 cm) are different holes.
 export const COLUMNS = ['A', 'a', 'B', 'b', 'C', 'c', 'D', 'd', 'E', 'e', 'F', 'f', 'G'] as const;
-export const ROWS = [1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0, 4.5, 5.0, 5.5] as const;
+export const ROWS = [1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0, 4.5, 5.0, 5.5, 6.0, 6.5, 7.0] as const;
 
 export function columnX(col: string): number | undefined {
   const i = (COLUMNS as readonly string[]).indexOf(col);
