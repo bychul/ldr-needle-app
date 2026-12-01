@@ -11,7 +11,8 @@ const VB = { x: -380, y: -585, w: 760, h: 600 }; // x: -3.8..3.8 cm, y: -0.15..5
 const toX = (cm: number) => cm * PX;
 const toY = (cm: number) => -cm * PX;
 const DRAG_START_PX = 10;
-const STACK_DX = 2 * R + 3; // added needle at an implanted hole: drawn just right of the implanted one
+const STACK_DX = 22; // added needle at an implanted hole: half-overlapping, down-right of the implanted one
+const STACK_DY = 24;
 const K_MAX = 3;
 const INITIAL_TOP_ROW = 5.5; // rows 6.0–7.0 are drawn only when zoomed out (k < 1)
 const TOP_ROW_Y = -7.0 * PX; // template upper bound; zooming out (k < 1) is allowed until row 7.0 is on screen
@@ -235,10 +236,10 @@ export function PlanGrid({ state, slots, selectedId, selectedHole, swapFromId, o
             const p = parseHole(s.hole);
             if (!p) return null;
             // Several needles at one hole (seed top-up at an implanted position): the implanted needle stays on the hole,
-            // each added needle sits beside it to the right and is drawn on top (see renderOrder).
+            // each added needle half-overlaps it down-right and is drawn on top (see renderOrder).
             const stackIdx = stackIndex(s);
             const x = toX(p.x) + stackIdx * STACK_DX;
-            const y = toY(p.y);
+            const y = toY(p.y) + stackIdx * STACK_DY;
             const needle = s.assignedPhysicalId ? state.needles[s.assignedPhysicalId] : undefined;
             const dragTarget = isTarget({ slotId: s.id }) && drag?.valid;
             const cls = ['slot', s.implanted ? 'implanted' : needle ? 'allocated' : 'empty',
