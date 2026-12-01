@@ -525,14 +525,15 @@ describe('OR phases (planning → final plan → implant call-out)', () => {
 });
 
 describe('extra needle during/after implant', () => {
-  it('adds a position in the implant phase with the next number, no renumbering, implanted untouched', () => {
+  it('adds a position in the implant phase and renumbers like planning (VariSeed); needle #s and implant records unchanged', () => {
     let s = demo();
     s = ok(setPhase(s, 'IMPLANT'));
     for (const x of implantQueue(s)) s = ok(markImplantedQuick(s, x.id));
     s = ok(addSlotWithNeedle(s, 'D2.0', '25'));
     const added = activeSlots(s).find((x) => x.hole === 'D2.0')!;
-    expect(added.displayNumber).toBe(22);
-    expect(activeSlots(s).find((x) => x.hole === 'd2.0')!.displayNumber).toBe(9); // unchanged
+    expect(added.displayNumber).toBe(9); // row 2.0: b, c, D, d …
+    const d20 = activeSlots(s).find((x) => x.hole === 'd2.0')!;
+    expect([d20.displayNumber, d20.assignedPhysicalId, d20.implanted]).toEqual([10, '9', true]);
     expect(s.audit.at(-1)!.action).toBe('ADD_POSITION_DURING_IMPLANT');
     expect(implantQueue(s).find((x) => !x.implanted)!.id).toBe(added.id);
     s = ok(markImplantedQuick(s, added.id));
@@ -554,7 +555,8 @@ describe('extra needle at an implanted position', () => {
     expect(c30()).toHaveLength(2);
     const extra = c30().find((x) => !x.implanted)!;
     expect(extra.assignedPhysicalId).toBe('22');
-    expect(extra.displayNumber).toBe(22);
+    expect(extra.displayNumber).toBe(2); // same hole: right after the implanted #1, the rest shift by one
+    expect(c30().find((x) => x.implanted)!.displayNumber).toBe(1);
     expect(s.audit.at(-1)!.action).toBe('ADD_AT_IMPLANTED_POSITION');
     expect(addSlotWithNeedle(s, 'c3.0', '23').ok).toBe(false); // extra not yet implanted
     s = ok(markImplantedQuick(s, extra.id));
@@ -638,18 +640,21 @@ describe('source defaults and strength', () => {
 });
 
 describe('seed top-up after the adaptive plan', () => {
-  it('add a needle at a free hole (next number), then move it onto an implanted hole — number kept', () => {
+  it('add a needle at a free hole (renumbered by position), then move it onto an implanted hole — number kept, ordered by first position', () => {
     let s = ok(setPhase(demo(), 'IMPLANT'));
     for (const x of implantQueue(s)) s = ok(markImplantedQuick(s, x.id));
     s = ok(addSlotWithNeedle(s, 'c3.5', '22'));
     const added = activeSlots(s).find((x) => x.assignedPhysicalId === '22')!;
-    expect(added.displayNumber).toBe(22);
-    s = ok(movePosition(s, added.id, 'c3.0')); // c3.0 = #1, implanted
-    const moved = activeSlots(s).find((x) => x.id === added.id)!;
-    expect([moved.hole, moved.displayNumber]).toEqual(['c3.0', 22]);
+    expect(added.displayNumber).toBe(1); // c3.5 is above every planned row
+    s = ok(movePosition(s, added.id, 'c3.0')); // c3.0 = implanted needle #1 (now display 2)
+    const moved = () => activeSlots(s).find((x) => x.id === added.id)!;
+    expect([moved().hole, moved().displayNumber, moved().originHole]).toEqual(['c3.0', 1, 'c3.5']);
     expect(s.audit.at(-1)!.action).toBe('MOVE_TO_IMPLANTED_POSITION');
     s = ok(markImplantedQuick(s, added.id));
     expect(activeSlots(s).filter((x) => x.hole === 'c3.0').every((x) => x.implanted)).toBe(true);
+    s = ok(addSlotWithNeedle(s, 'd3.5', '23')); // a later addition renumbers; the moved needle stays ordered by c3.5
+    expect(moved().displayNumber).toBe(1);
+    expect(activeSlots(s).find((x) => x.hole === 'd3.5')!.displayNumber).toBe(2);
     expect(totals(s).reconciles).toBe(true);
   });
   it('in the implant phase planned positions cannot move; added needles cannot go onto a hole with a pending needle', () => {

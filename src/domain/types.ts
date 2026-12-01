@@ -36,6 +36,7 @@ export type PlanSlot = {
   assignedPhysicalId?: string;
   implanted: boolean;
   carriedFromSlotId?: string;
+  originHole?: string; // where the slot was first placed; set when it is moved. Renumbering sorts by this (VariSeed)
   addedInOr?: boolean; // position added during the OR (not in the imported plan) // reconciliation link to previous version
 };
 

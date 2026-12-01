@@ -281,7 +281,11 @@ export function swapAllocations(s: CaseState, slotAId: string, slotBId: string, 
  */
 function renumberActive(s: CaseState): Record<string, string> {
   const changes: Record<string, string> = {};
-  orderForDisplay(s.slots.filter((x) => x.planVersionId === s.activeVersionId)).forEach((slot, i) => {
+  // A moved needle keeps its place in the order of its first position (VariSeed). Ties (needles at one hole)
+  // keep their current relative order.
+  const act = s.slots.filter((x) => x.planVersionId === s.activeVersionId).sort((a, b) => a.displayNumber - b.displayNumber);
+  const keyed = act.map((slot) => ({ slot, hole: slot.originHole ?? slot.hole }));
+  orderForDisplay(keyed).map((k) => k.slot).forEach((slot, i) => {
     if (slot.displayNumber !== i + 1) changes[slot.hole] = `${slot.displayNumber}→${i + 1}`;
     slot.displayNumber = i + 1;
   });
@@ -317,8 +321,8 @@ export function removePosition(s: CaseState, slotId: string, disposition: Remove
  * With fromSlotId, the needle is moved from that (unimplanted) position, which is removed.
  */
 export function addSlotWithNeedle(s: CaseState, hole: string, needleId: string, opts: { fromSlotId?: string; retractionMm?: number; reason?: string } = {}): Result {
-  // In the implant phase only a fresh addition is allowed (extra needle inserted after/among implants);
-  // it is appended with the next number so already-called numbers never shift.
+  // In the implant phase only a fresh addition is allowed (extra needle inserted after/among implants).
+  // Like planning, all display numbers are then renumbered upper-left → lower-right (VariSeed, user 2026-12-01).
   const implantPhase = s.phase === 'IMPLANT';
   const lock = implantPhase && !opts.fromSlotId ? (activeVersion(s).status === 'LOCKED' ? editable(s) : null) : editable(s);
   if (lock) return { ok: false, error: lock };
@@ -354,7 +358,7 @@ export function addSlotWithNeedle(s: CaseState, hole: string, needleId: string, 
   next.slots.push(slot);
   if (from) next.slots = next.slots.filter((x) => x.id !== from!.id); // moved: the old position is removed
   next.needles[needleId].status = 'RESERVED';
-  const renumbered = implantPhase ? {} : renumberActive(next);
+  const renumbered = renumberActive(next);
   return {
     ok: true,
     state: commitUndoable(s, next, from ? 'MOVE_TO_NEW_POSITION' : atHole.length ? 'ADD_AT_IMPLANTED_POSITION' : implantPhase ? 'ADD_POSITION_DURING_IMPLANT' : 'ADD_POSITION',
@@ -493,6 +497,7 @@ export function movePosition(s: CaseState, slotId: string, hole: string, reason?
   if ((s.anchors ?? []).some((a) => a.hole === slot.hole && a.status === 'INSERTED')) return fail('INVALID_INPUT', `${slot.hole} holds an inserted anchoring needle`);
   const next = clone(s);
   const ns = next.slots.find((x) => x.id === slotId)!;
+  ns.originHole ??= ns.hole; // later renumbering keeps ordering it by its first position
   ns.hole = norm;
   return {
     ok: true,

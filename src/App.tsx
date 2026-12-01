@@ -216,7 +216,7 @@ export default function App() {
                     if ('hole' in pop.target) {
                       const hole = pop.target.hole;
                       const r = addSlotWithNeedle(state, hole, n.id);
-                      if (quick(r, `Added #${n.id} at ${hole}${phase === 'IMPLANT' ? '' : ' · numbers updated'}`) && r.ok && phase === 'IMPLANT') {
+                      if (quick(r, `Added #${n.id} at ${hole} · numbers updated`) && r.ok && phase === 'IMPLANT') {
                         setSelectedId(activeSlots(r.state).find((x) => x.assignedPhysicalId === n.id)?.id); // call-out jumps to the new needle
                       }
                       return;
@@ -228,7 +228,7 @@ export default function App() {
                   onImplant={(slotId) => { const s = slots.find((x) => x.id === slotId)!; quick(markImplantedQuick(state, slotId), `#${s.assignedPhysicalId} implanted at ${s.hole}`); }}
                 />}
               </PlanGrid>
-              {phase === 'IMPLANT' ? <div className="muted small hint-line">시술 단계: 플랜이 고정되어 있습니다. 원을 누르면 호출 위치로 이동합니다. 남은 needle을 추가 삽입하려면 빈 <b>+</b>를 누르세요(다음 번호로 추가). 이식된 위치에 보충할 때는 빈 <b>+</b>에 먼저 추가한 뒤 그 니들을 이식된 원 위로 끌어 옮기세요(번호 유지).</div> : <div className="muted small hint-line">Tap a needle for Remove / Replace. Drag a needle onto another needle to swap, or onto an empty <b>+</b> to move it (display number kept). Tap an empty <b>+</b> to add a needle there.</div>}
+              {phase === 'IMPLANT' ? <div className="muted small hint-line">시술 단계: 플랜이 고정되어 있습니다. 원을 누르면 호출 위치로 이동합니다. 남은 needle을 추가 삽입하려면 빈 <b>+</b>를 누르세요(추가하면 화면번호가 위치 순서대로 다시 매겨집니다). 이식된 위치에 보충할 때는 빈 <b>+</b>에 먼저 추가한 뒤 그 니들을 이식된 원 위로 끌어 옮기세요(옮겨도 번호 유지).</div> : <div className="muted small hint-line">Tap a needle for Remove / Replace. Drag a needle onto another needle to swap, or onto an empty <b>+</b> to move it (display number kept). Tap an empty <b>+</b> to add a needle there.</div>}
               {mode === 'swap' && <div className="mode-hint">Swap mode: tap the second allocated slot. <button onClick={() => setMode('idle')}>Cancel</button></div>}
             </section>
             <aside className="right">
