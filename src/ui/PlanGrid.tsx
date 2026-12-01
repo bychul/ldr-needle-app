@@ -11,6 +11,7 @@ const VB = { x: -380, y: -585, w: 760, h: 600 }; // x: -3.8..3.8 cm, y: -0.15..5
 const toX = (cm: number) => cm * PX;
 const toY = (cm: number) => -cm * PX;
 const DRAG_START_PX = 10;
+const CURRENT_SCALE = 1.45; // implant phase: the needle being called is drawn larger
 const STACK_DX = 22; // added needle at an implanted hole: half-overlapping, down-right of the implanted one
 const STACK_DY = 24;
 const K_MAX = 3;
@@ -35,6 +36,7 @@ type Props = {
   onDrop: (fromSlotId: string, target: DropTarget) => void;
   onViewChange?: () => void;
   showAnchors?: boolean; // implant phase: draw anchoring-needle markers (display only; changed from the call-out panel list)
+  currentId?: string; // implant phase: the needle waiting for anchoring/implanting — drawn enlarged with a pulsing halo
   readOnly?: boolean; // implant phase: no drag (adding at empty positions stays allowed)
   children?: ReactNode; // popover, positioned by the parent with the anchor
 };
@@ -42,7 +44,7 @@ type Props = {
 type View = { k: number };
 type Drag = { fromId: string; needleId: string; x: number; y: number; target?: DropTarget; valid: boolean };
 
-export function PlanGrid({ state, slots, selectedId, selectedHole, swapFromId, onTapSlot, onTapHole, onDrop, showAnchors, onViewChange, readOnly, children }: Props) {
+export function PlanGrid({ state, slots, selectedId, selectedHole, swapFromId, onTapSlot, onTapHole, onDrop, showAnchors, onViewChange, readOnly, currentId, children }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   const gRef = useRef<SVGGElement>(null);
@@ -192,7 +194,7 @@ export function PlanGrid({ state, slots, selectedId, selectedHole, swapFromId, o
   const arrival = new Map(state.slots.map((x, i) => [x.id, i]));
   const stackRank = (a: PlanSlot, b: PlanSlot) => Number(!!a.originHole) - Number(!!b.originHole) || arrival.get(a.id)! - arrival.get(b.id)!;
   const stackIndex = (s: PlanSlot) => slots.filter((o) => o.hole === s.hole && o.id !== s.id && stackRank(o, s) < 0).length;
-  const renderOrder = [...slots].sort((a, b) => Number(stackIndex(a) > 0) - Number(stackIndex(b) > 0));
+  const renderOrder = [...slots].sort((a, b) => Number(stackIndex(a) > 0) - Number(stackIndex(b) > 0) || Number(a.id === currentId) - Number(b.id === currentId));
   const isTarget = (t: DropTarget) => drag?.target && JSON.stringify(drag.target) === JSON.stringify(t);
 
   return (
@@ -256,8 +258,10 @@ export function PlanGrid({ state, slots, selectedId, selectedHole, swapFromId, o
             const anchor = showAnchors && stackIdx === 0 && !s.implanted ? (state.anchors ?? []).find((a) => a.hole === s.hole && a.status !== 'REMOVED') : undefined;
             const label = `${anchor ? `Anchoring needle ${anchor.side} ${anchor.status.toLowerCase()}, ` : ''}Plan ${s.displayNumber}, hole ${s.hole}, ${s.seedCount} seed${s.seedCount > 1 ? 's' : ''}${s.plannedSeedCount !== undefined ? ` (pre-plan ${s.plannedSeedCount})` : ''}, ${needle ? `needle ${needle.id}${s.implanted ? ' implanted' : ''}` : 'unallocated'}${s.addedInOr ? ', added in OR' : ''}`;
             return (
-              <g key={s.id} data-slot={s.id} className={cls} tabIndex={0} role="button" aria-label={label} aria-pressed={selectedId === s.id}
+              <g key={s.id} data-slot={s.id} className={`${cls}${s.id === currentId ? ' current' : ''}`} tabIndex={0} role="button" aria-label={label} aria-pressed={selectedId === s.id}
+                transform={s.id === currentId ? `translate(${x} ${y}) scale(${CURRENT_SCALE}) translate(${-x} ${-y})` : undefined}
                 onKeyDown={(e) => keyTap(e, (at) => onTapSlot(s.id, at))}>
+                {s.id === currentId && <circle cx={x} cy={y} r={R + 9} className="current-halo" />}
                 <rect x={x - 24} y={y - R - BH - 2} width={48} height={50} className="hit" />
                 {dragTarget && <circle cx={x} cy={y} r={R + 7} className="drop-ring" />}
                 <circle cx={x} cy={y} r={R} className="body" />

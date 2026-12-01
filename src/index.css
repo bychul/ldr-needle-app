@@ -306,3 +306,8 @@ tr.csv-bad td { color: #ff8a7a; }
 .stack-badge rect { fill: #e8ecf1; stroke: #050607; stroke-width: 1.5; } .stack-badge text { fill: #050607; font-size: 13px; font-weight: 800; text-anchor: middle; pointer-events: none; }
 .co-line { position: relative; flex-wrap: nowrap; } .co-line .co-anchor-badge { position: absolute; right: 8px; top: 6px; }
 .co-line .co-anchor-badge { top: auto; bottom: 8px; font-size: 13px; }
+
+.slot.current .current-halo { fill: rgba(66, 217, 245, .18); stroke: var(--cyan); stroke-width: 3; animation: cur-pulse 1.2s ease-in-out infinite; }
+.slot.current .body { stroke: var(--cyan); stroke-width: 3.5; }
+@keyframes cur-pulse { 0%, 100% { stroke-opacity: 1; fill-opacity: 1; } 50% { stroke-opacity: .35; fill-opacity: .4; } }
+@media (prefers-reduced-motion: reduce) { .slot.current .current-halo { animation: none; } }

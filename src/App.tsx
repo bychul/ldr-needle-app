@@ -54,6 +54,10 @@ export default function App() {
   const phase = state.phase ?? 'PLANNING';
   const queue = implantQueue(state);
   const firstPending = queue.find((x) => !x.implanted);
+  // The needle the call-out panel is on: the next anchoring needle (Rt → Lt) first, then the selected / next pending one.
+  const nextAnchor = pendingAnchors(state)[0];
+  const callOutSlotId = (nextAnchor ? queue.find((x) => x.hole === nextAnchor.hole && !x.implanted) : undefined)?.id
+    ?? (slots.find((x) => x.id === selectedId && !x.implanted) ?? firstPending)?.id;
 
   const switchPhase = (p: 'PLANNING' | 'IMPLANT') => {
     const r = setPhase(state, p);
@@ -203,7 +207,7 @@ export default function App() {
         {tab === 'grid' && (
           <div className="grid-screen">
             <section className="left">
-              <PlanGrid state={state} slots={slots} selectedId={selectedId} selectedHole={pop && 'hole' in pop.target ? pop.target.hole : undefined}
+              <PlanGrid state={state} slots={slots} selectedId={phase === 'IMPLANT' ? callOutSlotId : selectedId} currentId={phase === 'IMPLANT' ? callOutSlotId : undefined} selectedHole={pop && 'hole' in pop.target ? pop.target.hole : undefined}
                 swapFromId={mode === 'swap' ? selectedId : undefined} onTapSlot={tapSlot} readOnly={phase === 'IMPLANT'}
                 showAnchors
                 onTapHole={(hole, at) => { setTopUp(null); setMode('idle'); setSelectedId(undefined); setPop({ target: { hole }, at }); }}
