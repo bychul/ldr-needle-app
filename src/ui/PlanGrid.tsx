@@ -239,9 +239,13 @@ export function PlanGrid({ state, slots, selectedId, selectedHole, swapFromId, o
             if (!p) return null;
             // Several needles at one hole (seed top-up at an implanted position): the implanted needle stays on the hole,
             // each added needle half-overlaps it down-right and is drawn on top (see renderOrder).
+            // With several top-ups only the latest is drawn (half-overlapping); ×N counts the top-ups (user 2026-12-01).
             const stackIdx = stackIndex(s);
-            const x = toX(p.x) + stackIdx * STACK_DX;
-            const y = toY(p.y) + stackIdx * STACK_DY;
+            const stackN = slots.filter((o) => o.hole === s.hole).length;
+            if (stackIdx > 0 && stackIdx < stackN - 1) return null;
+            const x = toX(p.x) + Math.min(stackIdx, 1) * STACK_DX;
+            const y = toY(p.y) + Math.min(stackIdx, 1) * STACK_DY;
+            const topUps = stackIdx > 0 && stackN > 2 ? stackN - 1 : 0;
             const needle = s.assignedPhysicalId ? state.needles[s.assignedPhysicalId] : undefined;
             const dragTarget = isTarget({ slotId: s.id }) && drag?.valid;
             const cls = ['slot', s.implanted ? 'implanted' : needle ? 'allocated' : 'empty',
@@ -265,6 +269,7 @@ export function PlanGrid({ state, slots, selectedId, selectedHole, swapFromId, o
                 <text x={x - BW / 2} y={y - R - 3} className="plan-no">{s.displayNumber}</text>
                 <text x={x + BW / 2} y={y - R - 3} className="seed-no">{s.seedCount}</text>
                 <text x={x} y={y + 6} className={needle ? 'needle-id' : 'needle-id none'}>{needle ? needle.id : '—'}</text>
+                {topUps > 0 && <g className="stack-badge"><rect x={x + R - 6} y={y + R - 10} width={30} height={18} rx={9} /><text x={x + R + 9} y={y + R + 4}>×{topUps}</text></g>}
               </g>
             );
           })}

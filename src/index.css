@@ -302,3 +302,4 @@ tr.csv-bad td { color: #ff8a7a; }
 .co-anchor .an-needle b { color: var(--text); font-size: 16px; }
 .co-actions .btn-anchor { grid-column: 1 / -1; }
 .co-anchor-badge { margin-left: 10px; padding: 1px 8px; border: 1px solid #e0b400; border-radius: 999px; color: #ffe27a; background: rgba(224,180,0,.16); font-size: 14px; font-weight: 700; vertical-align: middle; white-space: nowrap; }
+.stack-badge rect { fill: #e8ecf1; stroke: #050607; stroke-width: 1.5; } .stack-badge text { fill: #050607; font-size: 13px; font-weight: 800; text-anchor: middle; pointer-events: none; }
