@@ -208,9 +208,10 @@ button.danger { background: #3a1414; border-color: var(--red); font-weight: 700;
 .callout { display: flex; flex-direction: column; gap: 8px; border-color: var(--implant); }
 .co-progress { color: var(--muted); font-size: .9rem; }
 .co-plan { font-size: 1.1rem; } .co-plan b { color: #c9bb3a; font-size: 1.6rem; }
-.co-line { display: flex; flex-direction: column; background: #11151b; border-radius: 12px; padding: 8px 12px; }
-.co-label { font-size: .8rem; color: var(--muted); }
-.co-needle, .co-hole { font-size: 3.2rem; font-weight: 900; line-height: 1.05; font-variant-numeric: tabular-nums; }
+.co-line { display: flex; flex-direction: row; align-items: center; gap: 12px; flex-wrap: wrap; background: #11151b; border-radius: 12px; padding: 4px 12px; }
+.co-label { font-size: .95rem; color: var(--muted); width: 6.6em; flex-shrink: 0; font-weight: 600; }
+.co-dn { color: #c9bb3a; }
+.co-dn, .co-needle, .co-hole { font-size: 3.2rem; font-weight: 900; line-height: 1.05; font-variant-numeric: tabular-nums; }
 .co-hole { color: var(--cyan); }
 .co-seeds { color: #2fb6c0; font-weight: 700; }
 .co-actions { display: grid; grid-template-columns: 56px 1fr 56px; gap: 6px; }
@@ -301,5 +302,7 @@ tr.csv-bad td { color: #ff8a7a; }
 .co-anchor .an-needle { color: var(--muted); }
 .co-anchor .an-needle b { color: var(--text); font-size: 16px; }
 .co-actions .btn-anchor { grid-column: 1 / -1; }
-.co-anchor-badge { margin-left: 10px; padding: 1px 8px; border: 1px solid #e0b400; border-radius: 999px; color: #ffe27a; background: rgba(224,180,0,.16); font-size: 14px; font-weight: 700; vertical-align: middle; white-space: nowrap; }
+.co-anchor-badge { margin-left: 0; padding: 1px 8px; border: 1px solid #e0b400; border-radius: 999px; color: #ffe27a; background: rgba(224,180,0,.16); font-size: 14px; font-weight: 700; vertical-align: middle; white-space: nowrap; }
 .stack-badge rect { fill: #e8ecf1; stroke: #050607; stroke-width: 1.5; } .stack-badge text { fill: #050607; font-size: 13px; font-weight: 800; text-anchor: middle; pointer-events: none; }
+.co-line { position: relative; flex-wrap: nowrap; } .co-line .co-anchor-badge { position: absolute; right: 8px; top: 6px; }
+.co-line .co-anchor-badge { top: auto; bottom: 8px; font-size: 13px; }

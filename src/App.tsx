@@ -436,9 +436,9 @@ function CallOut({ state, queue, current, onGo, onImplant, onAnchored }: { state
     return (
       <div className="panel callout" aria-live="polite">
         <div className="co-progress">⚓ 앵커링 {total - pend.length + 1} / {total} · 그다음 화면번호 1번부터 이식</div>
-        <div className="co-plan co-anchor-title">⚓ {anchorSideLabel(a.side)} 앵커링 니들{at ? <> · 화면번호 <b>{at.displayNumber}</b></> : null}</div>
-        <div className="co-line"><span className="co-label">스크럽 간호사 · Needle</span><span className="co-needle">#{at?.assignedPhysicalId ?? '—'}</span></div>
-        <div className="co-line"><span className="co-label">수술의사 · 위치</span><span className="co-hole">{a.hole}</span></div>
+        <div className="co-line"><span className="co-label">화면번호</span><span className="co-dn">{at?.displayNumber ?? '—'}</span><span className="co-anchor-badge">⚓ {anchorSideLabel(a.side)} 앵커</span></div>
+        <div className="co-line"><span className="co-label">Needle 번호</span><span className="co-needle">{at?.assignedPhysicalId ?? '—'}</span></div>
+        <div className="co-line"><span className="co-label">Hole 위치</span><span className="co-hole">{a.hole}</span></div>
         {at && <div className="co-seeds">{at.seedCount} seed{at.seedCount > 1 ? 's' : ''}</div>}
         <div className="co-actions" style={{ gridTemplateColumns: '1fr' }}>
           <button className="btn-anchor big-btn" onClick={() => onAnchored(a.side)}>⚓ Anchored ✓ 다음</button>
@@ -465,9 +465,9 @@ function CallOut({ state, queue, current, onGo, onImplant, onAnchored }: { state
   return (
     <div className="panel callout" aria-live="polite">
       <div className="co-progress">{done} / {queue.length} 이식 완료</div>
-      <div className="co-plan">화면번호 <b>{current.displayNumber}</b>{anchorHere && <span className="co-anchor-badge">⚓ {anchorSideLabel(anchorHere.side)} 앵커링 니들</span>}</div>
-      <div className="co-line"><span className="co-label">스크럽 간호사 · Needle</span><span className="co-needle">#{current.assignedPhysicalId ?? '—'}</span></div>
-      <div className="co-line"><span className="co-label">수술의사 · 위치</span><span className="co-hole">{current.hole}</span></div>
+      <div className="co-line"><span className="co-label">화면번호</span><span className="co-dn">{current.displayNumber}</span>{anchorHere && <span className="co-anchor-badge">⚓ {anchorSideLabel(anchorHere.side)} 앵커</span>}</div>
+      <div className="co-line"><span className="co-label">Needle 번호</span><span className="co-needle">{current.assignedPhysicalId ?? '—'}</span></div>
+      <div className="co-line"><span className="co-label">Hole 위치</span><span className="co-hole">{current.hole}</span></div>
       <div className="co-seeds">{current.seedCount} seed{current.seedCount > 1 ? 's' : ''}{current.implanted ? ' · 🔒 이식됨' : ''}</div>
       <div className="co-actions">
         <button onClick={() => prev && onGo(prev.id)} disabled={!prev} aria-label="Previous position">◀</button>
