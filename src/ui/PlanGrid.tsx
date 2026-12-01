@@ -178,6 +178,9 @@ export function PlanGrid({ state, slots, selectedId, selectedHole, swapFromId, o
   // Axis labels live outside the zoomed group: fixed strips, positions follow the scale.
   const sx = (x: number) => PIVOT.x + (x - PIVOT.x) * view.k;
   const sy = (y: number) => PIVOT.y + (y - PIVOT.y) * view.k;
+  // Row labels sit just left of column A; once zooming pushes column A off screen they pin to the visible left edge.
+  const rowLabelX = Math.max(vis.x0 + LABEL_STRIP_W / 2, sx(toX(parseHole(`${COLUMNS[0]}1.0`)!.x)) - 38);
+  const stripX = rowLabelX - LABEL_STRIP_W / 2;
   const isTarget = (t: DropTarget) => drag?.target && JSON.stringify(drag.target) === JSON.stringify(t);
 
   return (
@@ -261,14 +264,14 @@ export function PlanGrid({ state, slots, selectedId, selectedHole, swapFromId, o
         </g>
         {/* Fixed axis strips (do not zoom); label positions follow the zoom about D1.0 */}
         <g className="axis" pointerEvents="none">
-          <rect x={vis.x0} y={vis.y0} width={LABEL_STRIP_W} height={LABEL_STRIP_TOP - vis.y0} className="axis-strip" />
+          <rect x={stripX} y={vis.y0} width={LABEL_STRIP_W} height={LABEL_STRIP_TOP - vis.y0} className="axis-strip" />
           {COLUMNS.map((c) => {
             const x = sx(toX(parseHole(`${c}1.0`)!.x));
-            return x > vis.x0 + LABEL_STRIP_W - 4 && x < vis.x1 - 8 ? <text key={c} x={x} y={toY(0.35)} className="col-label">{c}</text> : null;
+            return x > stripX + LABEL_STRIP_W - 4 && x < vis.x1 - 8 ? <text key={c} x={x} y={toY(0.35)} className="col-label">{c}</text> : null;
           })}
           {ROWS.map((r) => {
             const y = sy(toY(r));
-            return y > vis.y0 + 10 && y < LABEL_STRIP_TOP ? <text key={r} x={vis.x0 + LABEL_STRIP_W / 2} y={y + 7} className="row-label">{r.toFixed(1)}</text> : null;
+            return y > vis.y0 + 10 && y < LABEL_STRIP_TOP ? <text key={r} x={rowLabelX} y={y + 7} className="row-label">{r.toFixed(1)}</text> : null;
           })}
         </g>
       </svg>
