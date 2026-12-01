@@ -248,6 +248,11 @@ button.danger { background: #3a1414; border-color: var(--red); font-weight: 700;
 .co-anchor .an-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .co-anchor select { font-size: 15px; padding: 4px 6px; }
 .co-anchor-warn { border: 2px solid #e0b400; background: rgba(224,180,0,.16); color: #ffe27a; border-radius: 8px; padding: 8px 10px; font-weight: 700; margin: 6px 0; }
+.qm-anchor { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 6px 8px; border: 1px solid #e0b40066; border-radius: 8px; margin: 6px 0; color: #e0b400; }
+.qm-anchor label { display: inline-flex; align-items: center; gap: 4px; color: var(--text); font-weight: 600; }
+.qm-anchor label.on { color: #ffe27a; }
+.qm-anchor input { width: 20px; height: 20px; accent-color: #e0b400; }
+.co-anchor-title { color: #e0b400; }
 .btn-anchor { background: #e0b400; color: #1a1a1a; border-color: #e0b400; font-weight: 700; }
 .axis-strip { fill: #050607; }
 .kebab-menu .km-danger { color: #ff8a7a; border-top: 1px solid var(--line); }
@@ -295,3 +300,4 @@ tr.csv-bad td { color: #ff8a7a; }
 .co-anchor .an-side { min-width: 26px; color: #e0b400; }
 .co-anchor .an-needle { color: var(--muted); }
 .co-anchor .an-needle b { color: var(--text); font-size: 16px; }
+.co-actions .btn-anchor { grid-column: 1 / -1; }

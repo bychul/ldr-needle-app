@@ -3,8 +3,9 @@ import { buildDemoCase as demo, buildInventory } from './demo';
 
 const buildDemoCase = () => demo({ preallocate: false });
 import {
+  toggleAnchor, insertAnchor, pendingAnchors, anchorSideFor,
   addSlotWithNeedle, removePosition, activeSlots, assignNeedle, candidatesFor, createPlanVersion, diffVersions, draftsFromActive, lockPlan, markImplanted,
-  removeAllocation, replaceNeedle, setNeedleStatus, swapAllocations, totals, undo, redo, markImplantedQuick, setPhase, planSummary, implantQueue, validateSlotDrafts, suggestAnchors, setAnchorHole, insertAnchors, anchorAt, anchorSideLabel, movePosition,
+  removeAllocation, replaceNeedle, setNeedleStatus, swapAllocations, totals, undo, redo, markImplantedQuick, setPhase, planSummary, implantQueue, validateSlotDrafts, suggestAnchors, anchorAt, anchorSideLabel, movePosition,
 } from './actions';
 import type { CaseState, Result } from './types';
 
@@ -564,40 +565,54 @@ describe('extra needle at an implanted position', () => {
   });
 });
 
-describe('anchoring needles (implant phase)', () => {
-  it('suggests left/right anchors = pre-plan #11 (b1.5) and #14 (e1.5) on final plan', () => {
+describe('anchoring needles (chosen in planning, anchored first in implant)', () => {
+  it('suggestion is only a hint: b1.5 / e1.5; nothing is anchored unless the operator ticks it', () => {
     let s = demo();
     expect(suggestAnchors(s)).toEqual([{ side: 'L', hole: 'b1.5' }, { side: 'R', hole: 'e1.5' }]);
-    expect([slotNo(s, 11).hole, slotNo(s, 14).hole]).toEqual(['b1.5', 'e1.5']);
     s = ok(setPhase(s, 'IMPLANT'));
-    expect(s.anchors).toEqual([{ side: 'L', hole: 'b1.5', status: 'PLANNED' }, { side: 'R', hole: 'e1.5', status: 'PLANNED' }]);
-    expect((s.audit.at(-1)!.after as { anchors: unknown[] }).anchors).toHaveLength(2);
+    expect(s.anchors).toEqual([]);
   });
-  it('operator can change an anchor before insertion (undoable); not the other side, not a non-plan hole', () => {
-    let s = ok(setPhase(demo(), 'IMPLANT'));
-    expect(setAnchorHole(s, 'L', 'e1.5').ok).toBe(false);
-    expect(setAnchorHole(s, 'L', 'A5.5').ok).toBe(false);
-    s = ok(setAnchorHole(s, 'L', 'b2.0'));
+  it('planning: tick a needle as anchor; Rt/Lt from the column (left of D = Rt), one per side, undoable', () => {
+    expect([anchorSideFor('b1.5'), anchorSideFor('c2.0'), anchorSideFor('D2.0'), anchorSideFor('d1.0'), anchorSideFor('G3.0')]).toEqual(['L', 'L', undefined, 'R', 'R']);
+    let s = demo();
+    s = ok(toggleAnchor(s, 'b1.5'));
+    s = ok(toggleAnchor(s, 'e1.5'));
+    expect(s.anchors).toEqual([{ side: 'L', hole: 'b1.5', status: 'PLANNED' }, { side: 'R', hole: 'e1.5', status: 'PLANNED' }]);
+    s = ok(toggleAnchor(s, 'b2.0')); // second Rt replaces the first
     expect(s.anchors!.find((a) => a.side === 'L')!.hole).toBe('b2.0');
     s = ok(undo(s));
-    expect(s.anchors!.find((a) => a.side === 'L')!.hole).toBe('b1.5');
+    s = ok(toggleAnchor(s, 'b1.5')); // untick
+    expect(s.anchors!.map((a) => a.side)).toEqual(['R']);
+    expect(toggleAnchor(s, 'A5.5').ok).toBe(false);
+    expect(toggleAnchor(ok(setPhase(s, 'IMPLANT')), 'b2.0').ok).toBe(false);
   });
-  it('two steps: anchor needles (the planned source needles) go in first, then are implanted in their turn', () => {
-    let s = ok(setPhase(demo(), 'IMPLANT'));
-    expect(s.anchors!.map((a) => anchorSideLabel(a.side))).toEqual(['Rt', 'Lt']); // screen left = patient right
-    s = ok(insertAnchors(s));
-    expect(s.anchors!.every((a) => a.status === 'INSERTED')).toBe(true);
-    expect(setAnchorHole(s, 'L', 'b2.0').ok).toBe(false);
-    for (const x of implantQueue(s).slice(0, 10)) s = ok(markImplantedQuick(s, x.id));
-    s = ok(markImplantedQuick(s, slotNo(s, 11).id)); // anchor hole: needle already in, implant there
+  it('anchor follows a moved needle and is dropped with a removed position', () => {
+    let s = ok(toggleAnchor(demo(), 'b1.5'));
+    s = ok(movePosition(s, slotNo(s, 11).id, 'A1.5'));
+    expect(anchorAt(s, 'A1.5')!.side).toBe('L');
+    s = ok(removePosition(s, activeSlots(s).find((x) => x.hole === 'A1.5')!.id));
+    expect(s.anchors).toEqual([]);
+  });
+  it('implant: Rt then Lt "Anchored", then display order from 1; at the anchor hole a normal Implanted', () => {
+    let s = ok(toggleAnchor(ok(toggleAnchor(demo(), 'e1.5')), 'b1.5'));
+    s = ok(setPhase(s, 'IMPLANT'));
+    expect(pendingAnchors(s).map((a) => anchorSideLabel(a.side))).toEqual(['Rt', 'Lt']);
+    expect(insertAnchor(s, 'R').ok).toBe(true); // order is guided by the UI; each side is recorded on its own
+    s = ok(insertAnchor(s, 'L'));
+    expect(pendingAnchors(s).map((a) => a.side)).toEqual(['R']);
+    s = ok(insertAnchor(s, 'R'));
+    expect(pendingAnchors(s)).toEqual([]);
+    expect(insertAnchor(s, 'R').ok).toBe(false);
+    for (const x of implantQueue(s)) s = ok(markImplantedQuick(s, x.id));
     expect(s.needles['11'].status).toBe('IMPLANTED');
     expect(anchorAt(s, 'b1.5')!.status).toBe('INSERTED');
     expect(totals(s).reconciles).toBe(true);
   });
   it('anchors survive return to planning when their holes remain', () => {
-    let s = ok(insertAnchors(ok(setPhase(demo(), 'IMPLANT'))));
+    let s = ok(setPhase(ok(toggleAnchor(demo(), 'b1.5')), 'IMPLANT'));
+    s = ok(insertAnchor(s, 'L'));
     s = ok(setPhase(ok(setPhase(s, 'PLANNING')), 'IMPLANT'));
-    expect(s.anchors!.map((a) => a.status)).toEqual(['INSERTED', 'INSERTED']);
+    expect(s.anchors!.map((a) => a.status)).toEqual(['INSERTED']);
   });
 });
 

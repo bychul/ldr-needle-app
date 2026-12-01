@@ -82,10 +82,9 @@ export function setPhase(s: CaseState, phase: 'PLANNING' | 'IMPLANT'): Result {
     : undefined;
   if (phase === 'IMPLANT' && finalPlan!.some((x) => !x.needle)) return fail('SLOT_EMPTY', 'Every position needs a needle before the plan can be finalised');
   if (phase === 'IMPLANT') {
-    // Keep anchors already chosen/inserted if their holes still exist in the final plan; otherwise suggest a left/right pair.
+    // Anchoring needles are chosen by the operator in the planning phase (user 2026-12-01); keep those whose holes remain.
     const holes = new Set(activeSlots(s).map((x) => x.hole));
-    const kept = (s.anchors ?? []).filter((a) => holes.has(a.hole));
-    next.anchors = kept.length === 2 ? kept : suggestAnchors(s).map((a) => ({ ...a, status: 'PLANNED' as const }));
+    next.anchors = (s.anchors ?? []).filter((a) => holes.has(a.hole));
   }
   audit(next, phase === 'IMPLANT' ? 'FINAL_PLAN_CONFIRMED' : 'RETURN_TO_PLANNING', { phase: s.phase ?? 'PLANNING' }, { phase, finalPlan, anchors: next.anchors, summary: planSummary(s).bySeed.map((b) => ({ seeds: b.seedCount, positions: b.positions, left: b.available.length })) });
   next.undoStack = [];
@@ -306,6 +305,7 @@ export function removePosition(s: CaseState, slotId: string, disposition: Remove
   const id = slot.assignedPhysicalId;
   if (id && next.needles[id]?.status === 'RESERVED') next.needles[id].status = dispositionStatus[disposition];
   next.slots = next.slots.filter((x) => x.id !== slotId);
+  if (!activeSlots(next).some((x) => x.hole === slot.hole)) next.anchors = (next.anchors ?? []).filter((a) => a.hole !== slot.hole);
   const renumbered = renumberActive(next);
   return {
     ok: true,
@@ -448,29 +448,48 @@ export function suggestAnchors(s: CaseState): { side: 'L' | 'R'; hole: string }[
   return l.hole === r.hole ? [] : [{ side: 'L', hole: l.hole }, { side: 'R', hole: r.hole }];
 }
 
-/** Choose the hole of the left or right anchoring needle (before it is inserted). Must be a non-implanted plan hole. */
-export function setAnchorHole(s: CaseState, side: 'L' | 'R', hole: string): Result {
-  if (s.phase !== 'IMPLANT') return fail('INVALID_INPUT', 'Anchoring needles are chosen after the final plan is confirmed');
+
+/** Anchor side from the column (user 2026-12-01): left of D (A…c) = Rt (side L), right of D (d…G) = Lt (side R); D itself has none. */
+export function anchorSideFor(hole: string): 'L' | 'R' | undefined {
+  const p = parseHole(hole);
+  if (!p || p.x === 0) return undefined;
+  return p.x < 0 ? 'L' : 'R';
+}
+
+/**
+ * Planning phase (user 2026-12-01): mark / unmark the needle at a hole as an anchoring needle. Rt/Lt follows the
+ * column (anchorSideFor); marking a second one on the same side replaces the first. Undoable.
+ */
+export function toggleAnchor(s: CaseState, hole: string): Result {
+  if ((s.phase ?? 'PLANNING') !== 'PLANNING') return fail('INVALID_INPUT', 'Anchoring needles are chosen in the planning phase');
+  const side = anchorSideFor(hole);
+  if (!side) return fail('INVALID_INPUT', `${hole}: column D is the midline — not Rt or Lt`);
   const act = activeSlots(s).filter((x) => x.hole === hole);
-  if (!act.length) return fail('NOT_FOUND', `${hole} is not a position of the final plan`);
+  if (!act.length) return fail('NOT_FOUND', `${hole} is not a plan position`);
   if (act.every((x) => x.implanted)) return fail('SLOT_IMPLANTED', `${hole} is already implanted`);
   const cur = (s.anchors ?? []).find((a) => a.side === side);
-  if (cur && cur.status !== 'PLANNED') return fail('INVALID_INPUT', `The ${side === 'L' ? 'left' : 'right'} anchoring needle is already ${cur.status.toLowerCase()}`);
-  if ((s.anchors ?? []).some((a) => a.side !== side && a.hole === hole)) return fail('INVALID_INPUT', `${hole} is already the other anchoring position`);
-  if (cur?.hole === hole) return fail('INVALID_INPUT', `${hole} is already the ${side === 'L' ? 'left' : 'right'} anchor`);
   const next = clone(s);
-  next.anchors = [...(s.anchors ?? []).filter((a) => a.side !== side), { side, hole, status: 'PLANNED' as const }].sort((a, b) => a.side.localeCompare(b.side));
+  if (cur?.hole === hole) {
+    next.anchors = (s.anchors ?? []).filter((a) => a.side !== side);
+    return { ok: true, state: commitUndoable(s, next, 'ANCHOR_CLEAR', { side, hole }, { side, hole: null }) };
+  }
+  next.anchors = [...(s.anchors ?? []).filter((a) => a.side !== side && a.hole !== hole), { side, hole, status: 'PLANNED' as const }]
+    .sort((a, b) => a.side.localeCompare(b.side));
   return { ok: true, state: commitUndoable(s, next, 'ANCHOR_SET', { side, hole: cur?.hole ?? null }, { side, hole }) };
 }
 
-/** Record that the planned anchoring needles are in (done first, before the source needles). */
-export function insertAnchors(s: CaseState): Result {
-  const planned = (s.anchors ?? []).filter((a) => a.status === 'PLANNED');
-  if (!planned.length) return fail('INVALID_INPUT', 'No anchoring needle waiting to be inserted');
+/** Implant phase step 1: record that one anchoring needle (the planned source needle at that hole) is in. Rt first, then Lt. */
+export function insertAnchor(s: CaseState, side: 'L' | 'R'): Result {
+  const a = (s.anchors ?? []).find((x) => x.side === side);
+  if (!a || a.status !== 'PLANNED') return fail('INVALID_INPUT', `No ${anchorSideLabel(side)} anchoring needle waiting to be inserted`);
   const next = clone(s);
-  next.anchors = next.anchors!.map((a) => (a.status === 'PLANNED' ? { ...a, status: 'INSERTED' } : a));
-  return { ok: true, state: commitUndoable(s, next, 'ANCHORS_INSERTED', { anchors: planned.map((a) => a.hole) }, { status: 'INSERTED' }) };
+  next.anchors = next.anchors!.map((x) => (x.side === side ? { ...x, status: 'INSERTED' as const } : x));
+  return { ok: true, state: commitUndoable(s, next, 'ANCHOR_INSERTED', { side, hole: a.hole }, { status: 'INSERTED' }) };
 }
+
+/** Anchoring needles still to be inserted, in call-out order: Rt (side L) then Lt (side R). */
+export const pendingAnchors = (s: CaseState) => (s.anchors ?? []).filter((a) => a.status === 'PLANNED').sort((a, b) => a.side.localeCompare(b.side));
+
 
 
 /**
@@ -498,6 +517,7 @@ export function movePosition(s: CaseState, slotId: string, hole: string, reason?
   const next = clone(s);
   const ns = next.slots.find((x) => x.id === slotId)!;
   ns.originHole ??= ns.hole; // later renumbering keeps ordering it by its first position
+  if (!implantPhase) next.anchors = (next.anchors ?? []).map((a) => (a.hole === slot.hole ? { ...a, hole: norm } : a)); // anchor follows its needle
   ns.hole = norm;
   return {
     ok: true,

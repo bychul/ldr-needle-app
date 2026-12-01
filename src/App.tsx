@@ -1,6 +1,6 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
-  addSlotWithNeedle, activeSlots, activeVersion, allocationCsv, assignNeedle, candidatesFor, createPlanVersion, diffVersions, lockPlan, markImplanted, markImplantedQuick, setAnchorHole, insertAnchors, anchorAt, anchorSideLabel, movePosition, planSummary, implantQueue, setPhase,
+  addSlotWithNeedle, activeSlots, activeVersion, allocationCsv, assignNeedle, candidatesFor, createPlanVersion, diffVersions, lockPlan, markImplanted, markImplantedQuick, toggleAnchor, insertAnchor, pendingAnchors, suggestAnchors, anchorSideFor, anchorAt, anchorSideLabel, movePosition, planSummary, implantQueue, setPhase,
   removePosition, replaceNeedle, setNeedleStatus, setPlanReviewed, swapAllocations, totals, undo, redo,
   type ReconItem, type RemoveDisposition, type SlotDraft,
 } from './domain/actions';
@@ -205,12 +205,13 @@ export default function App() {
             <section className="left">
               <PlanGrid state={state} slots={slots} selectedId={selectedId} selectedHole={pop && 'hole' in pop.target ? pop.target.hole : undefined}
                 swapFromId={mode === 'swap' ? selectedId : undefined} onTapSlot={tapSlot} readOnly={phase === 'IMPLANT'}
-                showAnchors={phase === 'IMPLANT'}
+                showAnchors
                 onTapHole={(hole, at) => { setTopUp(null); setMode('idle'); setSelectedId(undefined); setPop({ target: { hole }, at }); }}
                 onDrop={(f, t) => { setTopUp(null); dropOn(f, t); }} onViewChange={() => { setPop(null); setTopUp(null); }}>
                 {topUp && phase === 'IMPLANT' && <TopUpMenu state={state} slotId={topUp.slotId} at={topUp.at} close={() => setTopUp(null)}
                   onMove={(hole) => { const s = slots.find((x) => x.id === topUp.slotId)!; setTopUp(null); quick(movePosition(state, s.id, hole), `#${s.assignedPhysicalId} → ${hole} (이식된 위치 보충) · 화면번호 ${s.displayNumber} 유지`); }} />}
                 {pop && <QuickMenu state={state} target={pop.target} at={pop.at} close={() => setPop(null)}
+                  onAnchor={(hole) => { const side = anchorSideFor(hole)!; quick(toggleAnchor(state, hole), (state.anchors ?? []).some((a) => a.hole === hole) ? `⚓ ${anchorSideLabel(side)} 앵커링 해제 (${hole})` : `⚓ ${anchorSideLabel(side)} 앵커링 니들 → ${hole}`); }}
                   onRemove={(slotId, id) => { if (quick(removePosition(state, slotId), id ? `Removed position (#${id} → Available) · numbers updated` : 'Position removed · numbers updated')) setSelectedId(undefined); }}
                   onPick={(n) => {
                     if ('hole' in pop.target) {
@@ -235,8 +236,7 @@ export default function App() {
               {phase === 'IMPLANT' ? (<>
                 <CallOut state={state} queue={queue} current={slots.find((x) => x.id === selectedId) ?? firstPending}
                   onGo={(id) => setSelectedId(id)} onImplant={implantAndNext}
-                  onAnchorSet={(side, hole) => quick(setAnchorHole(state, side, hole), `Anchor ${side} → ${hole}`)}
-                  onAnchorsInsert={() => quick(insertAnchors(state), 'Anchoring needles inserted (logged)')}
+                  onAnchored={(side) => quick(insertAnchor(state, side), `⚓ ${anchorSideLabel(side)} anchored (logged)`)}
                 />
                 <SeedSummaryPanel state={state} />
               </>) : (<>
@@ -330,9 +330,10 @@ function TopUpMenu({ state, slotId, at, close, onMove }: { state: CaseState; slo
 
 // ------------------------------------------------------------------ Quick menu (popover beside the tapped position)
 
-function QuickMenu({ state, target, at, close, onRemove, onPick, onImplant }: {
+function QuickMenu({ state, target, at, close, onRemove, onPick, onImplant, onAnchor }: {
   state: CaseState; target: DropTarget; at: Anchor; close: () => void;
   onRemove: (slotId: string, needleId?: string) => void; onPick: (n: PhysicalNeedle) => void; onImplant: (slotId: string) => void;
+  onAnchor: (hole: string) => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState({ left: at.left + 18, top: at.top - 20 });
@@ -364,6 +365,22 @@ function QuickMenu({ state, target, at, close, onRemove, onPick, onImplant }: {
             </div>
           )}
           {slot && !needle && <div className="qm-row"><button className="danger" onClick={() => onRemove(slot.id)}>Delete position</button></div>}
+          {slot && (state.phase ?? 'PLANNING') === 'PLANNING' && (() => {
+            const side = anchorSideFor(slot.hole);
+            const on = (state.anchors ?? []).some((a) => a.hole === slot.hole);
+            const rec = suggestAnchors(state).some((a) => a.hole === slot.hole);
+            const other = side ? (state.anchors ?? []).find((a) => a.side === side && a.hole !== slot.hole) : undefined;
+            return (
+              <div className="qm-anchor" role="group" aria-label="Anchoring needle">
+                {side ? (
+                  <label className={on ? 'on' : ''}>
+                    <input type="checkbox" checked={on} onChange={() => onAnchor(slot.hole)} /> ⚓ 앵커링 니들 ({anchorSideLabel(side)}){rec ? <span className="muted small"> 추천</span> : null}
+                  </label>
+                ) : <span className="muted small">⚓ D열(중앙)은 Rt/Lt 앵커로 지정할 수 없습니다.</span>}
+                {side && !on && other && <span className="muted small">현재 {anchorSideLabel(side)} 앵커 {other.hole} → 이 위치로 바뀝니다</span>}
+              </div>
+            );
+          })()}
           <div className="qm-label">{slot ? (needle ? 'Replace with' : 'Load') : atHole.length ? 'Add extra needle at this implanted position' : 'Add needle here'} — choose seed count (lowest available number is used)</div>
           {avail.length === 0 && <div className="muted small">No available needles.</div>}
           <div className="qm-seedbtns">
@@ -408,37 +425,36 @@ function SeedSummaryPanel({ state }: { state: CaseState }) {
   );
 }
 
-function AnchorSetup({ state, queue, onSet, onInsert }: { state: CaseState; queue: PlanSlot[]; onSet: (side: 'L' | 'R', hole: string) => void; onInsert: () => void }) {
-  const planned = (state.anchors ?? []).filter((a) => a.status === 'PLANNED');
-  if (!planned.length) return null;
-  const holes = [...new Map(queue.filter((x) => !x.implanted).map((x) => [x.hole, x])).values()];
-  return (
-    <div className="co-anchor">
-      <h4>⚓ 1단계: 앵커링 니들 먼저 삽입</h4>
-      {(['L', 'R'] as const).map((side) => {
-        const a = state.anchors!.find((x) => x.side === side);
-        if (!a) return null;
-        const at = queue.find((x) => x.hole === a.hole && !x.implanted);
-        return (
-          <div className="an-row" key={side}>
-            <b className="an-side">{anchorSideLabel(side)}</b>
-            {a.status === 'PLANNED' ? (
-              <select aria-label={`Anchor ${anchorSideLabel(side)} hole`} value={a.hole} onChange={(e) => onSet(side, e.target.value)}>
-                {holes.map((x) => <option key={x.hole} value={x.hole}>{x.hole} (화면 {x.displayNumber} · #{x.assignedPhysicalId})</option>)}
-              </select>
-            ) : <span>{a.hole} · 삽입됨</span>}
-            {at && <span className="an-needle">Needle <b>#{at.assignedPhysicalId}</b></span>}
-          </div>
-        );
-      })}
-      <button className="btn-anchor" onClick={onInsert}>앵커링 완료 ✓ ({planned.length}개 삽입)</button>
-      <div className="muted small">Rt/Lt는 환자 기준입니다(화면 왼쪽 = 환자 Rt). 앵커 위치에 계획된 소스 니들을 먼저 삽입하고, 2단계에서 화면번호 순서대로 진행하다 그 차례가 되면 이미 꽂힌 니들로 implant합니다. 위치는 목록에서 바꾸세요(추천값).</div>
-    </div>
-  );
-}
-
-function CallOut({ state, queue, current, onGo, onImplant, onAnchorSet, onAnchorsInsert }: { state: CaseState; queue: PlanSlot[]; current?: PlanSlot; onGo: (id: string) => void; onImplant: (id: string) => void; onAnchorSet: (side: 'L' | 'R', hole: string) => void; onAnchorsInsert: () => void }) {
+function CallOut({ state, queue, current, onGo, onImplant, onAnchored }: { state: CaseState; queue: PlanSlot[]; current?: PlanSlot; onGo: (id: string) => void; onImplant: (id: string) => void; onAnchored: (side: 'L' | 'R') => void }) {
   const done = queue.filter((x) => x.implanted).length;
+  // Step 1: anchoring needles first, Rt → Lt ("Anchored" button). Step 2: display order from 1.
+  const pend = pendingAnchors(state);
+  if (pend.length) {
+    const a = pend[0];
+    const at = queue.find((x) => x.hole === a.hole && !x.implanted);
+    const total = (state.anchors ?? []).length;
+    return (
+      <div className="panel callout" aria-live="polite">
+        <div className="co-progress">⚓ 앵커링 {total - pend.length + 1} / {total} · 그다음 화면번호 1번부터 이식</div>
+        <div className="co-plan co-anchor-title">⚓ {anchorSideLabel(a.side)} 앵커링 니들{at ? <> · 화면번호 <b>{at.displayNumber}</b></> : null}</div>
+        <div className="co-line"><span className="co-label">스크럽 간호사 · Needle</span><span className="co-needle">#{at?.assignedPhysicalId ?? '—'}</span></div>
+        <div className="co-line"><span className="co-label">수술의사 · 위치</span><span className="co-hole">{a.hole}</span></div>
+        {at && <div className="co-seeds">{at.seedCount} seed{at.seedCount > 1 ? 's' : ''}</div>}
+        <div className="co-actions" style={{ gridTemplateColumns: '1fr' }}>
+          <button className="btn-anchor big-btn" onClick={() => onAnchored(a.side)}>⚓ Anchored ✓ 다음</button>
+        </div>
+        <div className="co-next">
+          <div className="muted small">다음 순서</div>
+          {pend.slice(1).map((x) => { const sl = queue.find((q) => q.hole === x.hole && !q.implanted); return (
+            <div key={x.side} className="co-row"><span className="lg-plan">⚓</span><span>#{sl?.assignedPhysicalId}</span><span>{x.hole} ⚓{anchorSideLabel(x.side)}</span><span className="muted">{sl?.seedCount}s</span></div>); })}
+          {queue.filter((x) => !x.implanted).slice(0, 4 - pend.length + 1).map((x) => (
+            <div key={x.id} className="co-row"><span className="lg-plan">{x.displayNumber}</span><span>#{x.assignedPhysicalId}</span><span>{x.hole}</span><span className="muted">{x.seedCount}s</span></div>
+          ))}
+        </div>
+        <div className="muted small">Rt/Lt는 환자 기준(화면 왼쪽 = 환자 Rt). 앵커링 니들은 계획 단계에서 니들을 눌러 지정합니다.</div>
+      </div>
+    );
+  }
   if (!current) return <div className="panel callout"><div className="co-done">✓ 전체 {queue.length}개 이식 완료</div></div>;
   const i = queue.findIndex((x) => x.id === current.id);
   const prev = queue[i - 1];
@@ -449,15 +465,14 @@ function CallOut({ state, queue, current, onGo, onImplant, onAnchorSet, onAnchor
   return (
     <div className="panel callout" aria-live="polite">
       <div className="co-progress">{done} / {queue.length} 이식 완료</div>
-      <AnchorSetup state={state} queue={queue} onSet={onAnchorSet} onInsert={onAnchorsInsert} />
       <div className="co-plan">화면번호 <b>{current.displayNumber}</b></div>
       <div className="co-line"><span className="co-label">스크럽 간호사 · Needle</span><span className="co-needle">#{current.assignedPhysicalId ?? '—'}</span></div>
       <div className="co-line"><span className="co-label">수술의사 · 위치</span><span className="co-hole">{current.hole}</span></div>
       <div className="co-seeds">{current.seedCount} seed{current.seedCount > 1 ? 's' : ''}{current.implanted ? ' · 🔒 이식됨' : ''}</div>
-      {anchorHere && <div className="co-anchor-warn" role="alert">⚓ {anchorSideLabel(anchorHere.side)} 앵커 #{current.assignedPhysicalId} 니들은 이미 {current.hole}에 삽입되어 있습니다. 니들 전달 없이 그대로 implant하세요.</div>}
+      {anchorHere && <div className="co-anchor-warn" role="note">⚓ {anchorSideLabel(anchorHere.side)} 앵커링 니들</div>}
       <div className="co-actions">
         <button onClick={() => prev && onGo(prev.id)} disabled={!prev} aria-label="Previous position">◀</button>
-        <button className="primary big-btn" disabled={current.implanted || !current.assignedPhysicalId} onClick={() => onImplant(current.id)}>{anchorHere ? '⚓ Implanted ✓ 다음' : 'Implanted ✓ 다음'}</button>
+        <button className="primary big-btn" disabled={current.implanted || !current.assignedPhysicalId} onClick={() => onImplant(current.id)}>Implanted ✓ 다음</button>
         <button onClick={() => nxt && onGo(nxt.id)} disabled={!nxt} aria-label="Next position">▶</button>
       </div>
       {upcoming.length > 0 && (
