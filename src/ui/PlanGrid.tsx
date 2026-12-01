@@ -187,8 +187,10 @@ export function PlanGrid({ state, slots, selectedId, selectedHole, swapFromId, o
   // Row labels sit just left of column A; once zooming pushes column A off screen they pin to the visible left edge.
   const rowLabelX = Math.max(vis.x0 + LABEL_STRIP_W / 2, sx(toX(parseHole(`${COLUMNS[0]}1.0`)!.x)) - 38);
   const stripX = rowLabelX - LABEL_STRIP_W / 2;
-  // Stack order at a shared hole: implanted needles first (they stay on the hole), then by display number.
-  const stackRank = (a: PlanSlot, b: PlanSlot) => (a.implanted === b.implanted ? a.displayNumber - b.displayNumber : a.implanted ? -1 : 1);
+  // Stack order at a shared hole = arrival order: the needle planned there stays on the hole; needles moved or added
+  // there later (seed top-up) follow in the order they were added (display numbers may be renumbered, so not those).
+  const arrival = new Map(state.slots.map((x, i) => [x.id, i]));
+  const stackRank = (a: PlanSlot, b: PlanSlot) => Number(!!a.originHole) - Number(!!b.originHole) || arrival.get(a.id)! - arrival.get(b.id)!;
   const stackIndex = (s: PlanSlot) => slots.filter((o) => o.hole === s.hole && o.id !== s.id && stackRank(o, s) < 0).length;
   const renderOrder = [...slots].sort((a, b) => Number(stackIndex(a) > 0) - Number(stackIndex(b) > 0));
   const isTarget = (t: DropTarget) => drag?.target && JSON.stringify(drag.target) === JSON.stringify(t);
