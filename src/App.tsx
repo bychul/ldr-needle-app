@@ -465,11 +465,10 @@ function CallOut({ state, queue, current, onGo, onImplant, onAnchored }: { state
   return (
     <div className="panel callout" aria-live="polite">
       <div className="co-progress">{done} / {queue.length} 이식 완료</div>
-      <div className="co-plan">화면번호 <b>{current.displayNumber}</b></div>
+      <div className="co-plan">화면번호 <b>{current.displayNumber}</b>{anchorHere && <span className="co-anchor-badge">⚓ {anchorSideLabel(anchorHere.side)} 앵커링 니들</span>}</div>
       <div className="co-line"><span className="co-label">스크럽 간호사 · Needle</span><span className="co-needle">#{current.assignedPhysicalId ?? '—'}</span></div>
       <div className="co-line"><span className="co-label">수술의사 · 위치</span><span className="co-hole">{current.hole}</span></div>
       <div className="co-seeds">{current.seedCount} seed{current.seedCount > 1 ? 's' : ''}{current.implanted ? ' · 🔒 이식됨' : ''}</div>
-      {anchorHere && <div className="co-anchor-warn" role="note">⚓ {anchorSideLabel(anchorHere.side)} 앵커링 니들</div>}
       <div className="co-actions">
         <button onClick={() => prev && onGo(prev.id)} disabled={!prev} aria-label="Previous position">◀</button>
         <button className="primary big-btn" disabled={current.implanted || !current.assignedPhysicalId} onClick={() => onImplant(current.id)}>Implanted ✓ 다음</button>
