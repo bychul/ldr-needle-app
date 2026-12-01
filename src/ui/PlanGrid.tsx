@@ -11,6 +11,7 @@ const VB = { x: -380, y: -585, w: 760, h: 600 }; // x: -3.8..3.8 cm, y: -0.15..5
 const toX = (cm: number) => cm * PX;
 const toY = (cm: number) => -cm * PX;
 const DRAG_START_PX = 10;
+const STACK_DX = 2 * R + 3; // added needle at an implanted hole: drawn just right of the implanted one
 const K_MAX = 3;
 const INITIAL_TOP_ROW = 5.5; // rows 6.0–7.0 are drawn only when zoomed out (k < 1)
 const TOP_ROW_Y = -7.0 * PX; // template upper bound; zooming out (k < 1) is allowed until row 7.0 is on screen
@@ -185,6 +186,10 @@ export function PlanGrid({ state, slots, selectedId, selectedHole, swapFromId, o
   // Row labels sit just left of column A; once zooming pushes column A off screen they pin to the visible left edge.
   const rowLabelX = Math.max(vis.x0 + LABEL_STRIP_W / 2, sx(toX(parseHole(`${COLUMNS[0]}1.0`)!.x)) - 38);
   const stripX = rowLabelX - LABEL_STRIP_W / 2;
+  // Stack order at a shared hole: implanted needles first (they stay on the hole), then by display number.
+  const stackRank = (a: PlanSlot, b: PlanSlot) => (a.implanted === b.implanted ? a.displayNumber - b.displayNumber : a.implanted ? -1 : 1);
+  const stackIndex = (s: PlanSlot) => slots.filter((o) => o.hole === s.hole && o.id !== s.id && stackRank(o, s) < 0).length;
+  const renderOrder = [...slots].sort((a, b) => Number(stackIndex(a) > 0) - Number(stackIndex(b) > 0));
   const isTarget = (t: DropTarget) => drag?.target && JSON.stringify(drag.target) === JSON.stringify(t);
 
   return (
@@ -226,13 +231,14 @@ export function PlanGrid({ state, slots, selectedId, selectedHole, swapFromId, o
             }),
           )}
           {/* Plan slots */}
-          {slots.map((s) => {
+          {renderOrder.map((s) => {
             const p = parseHole(s.hole);
             if (!p) return null;
-            // Several needles at one hole (extra needle at an implanted position): offset each later one down-right.
-            const stackIdx = slots.filter((o) => o.hole === s.hole && o.displayNumber < s.displayNumber).length;
-            const x = toX(p.x) + stackIdx * 22;
-            const y = toY(p.y) + stackIdx * 24;
+            // Several needles at one hole (seed top-up at an implanted position): the implanted needle stays on the hole,
+            // each added needle sits beside it to the right and is drawn on top (see renderOrder).
+            const stackIdx = stackIndex(s);
+            const x = toX(p.x) + stackIdx * STACK_DX;
+            const y = toY(p.y);
             const needle = s.assignedPhysicalId ? state.needles[s.assignedPhysicalId] : undefined;
             const dragTarget = isTarget({ slotId: s.id }) && drag?.valid;
             const cls = ['slot', s.implanted ? 'implanted' : needle ? 'allocated' : 'empty',
