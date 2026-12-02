@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { activeSlots, totals } from './actions';
-import { parsePlanCsv } from './csv';
+import { caseCodeFromStudy, parsePlanCsv, parsePlanFile } from './csv';
 import { buildCase, validateNewCase } from './demo';
 
 // Synthetic VariSeed needle export (BOM + CRLF) — invented geometry, not a patient plan.
@@ -44,5 +44,37 @@ describe('VariSeed CSV import', () => {
     expect(parsePlanCsv(h + '1,1,c1.0,1\n3,1,d1.0,1\n').errors.join(' ')).toMatch(/missing 2/);
     expect(parsePlanCsv('Needle,Hole Location\n1,c1.0\n').errors.join(' ')).toMatch(/Missing column/);
     expect(parsePlanCsv(h + '1,1,c1.0,1\n').holes).toHaveLength(1);
+  });
+});
+
+// Synthetic VariSeed Source Location Export (invented patient and geometry; one row per seed).
+const TXT = [
+  'File Info', 'Type;VariSeed Source Location Export', 'Version;001', 'Application ID;VariSeed 9.0', '',
+  'Patient Info', 'Last Name;TEST', 'First Name;PATIENT ONE', 'Middle Name;', 'Patient ID (Clinic);00000001', 'Patient ID (Other);', '',
+  'Study Info', 'Name;20990101 US SIM(RE) (app)', 'Creation Date;2099-01-01', 'Activity Units;U', '',
+  'Source Locations',
+  ';;Needle;Col;Row;Retraction (cm);Implanted?;SourceType;Activity (U);X (cm);Y (cm);Z (cm)',
+  ';;1;c;2.5;0.50;;I-125 (2301);0.497;3.93;2.98;0.50',
+  ';;1;c;2.5;0.50;;I-125 (2301);0.497;3.93;2.98;1.50',
+  ';;2;D;2.0;1.00;;I-125 (2301);0.497;4.43;3.68;1.00',
+  ';;3;E;1.0;0.00;;I-125 (2301);0.497;5.43;4.68;0.00',
+  ';;3;E;1.0;0.00;;I-125 (2301);0.497;5.43;4.68;1.00',
+  ';;3;E;1.0;0.00;;I-125 (2301);0.497;5.43;4.68;2.00',
+  'Checksum;00000000',
+].join('\r\n');
+
+describe('VariSeed Source Location Export (.txt)', () => {
+  it('groups seed rows by needle and reads patient / study / source info', () => {
+    const r = parsePlanFile(TXT);
+    expect(r.kind).toBe('txt');
+    expect(r.errors).toEqual([]);
+    expect(r.holes.map((h) => [h.displayNumber, h.hole, h.seedCount, h.retractionMm])).toEqual([[1, 'c2.5', 2, 5], [2, 'D2.0', 1, 10], [3, 'E1.0', 3, 0]]);
+    expect(r.meta).toEqual({ patientName: 'TEST PATIENT ONE', patientId: '00000001', studyName: '20990101 US SIM(RE) (app)', studyDate: '2099-01-01', sourceModel: 'I125 (2301)', strengthU: 0.497 });
+    expect(caseCodeFromStudy(r.meta?.studyName)).toBe('20990101_US_SIMRE_app');
+  });
+  it('rejects a needle whose seeds sit at different holes', () => {
+    const r = parsePlanFile(TXT.replace(';;1;c;2.5;0.50;;I-125 (2301);0.497;3.93;2.98;1.50', ';;1;C;2.5;0.50;;I-125 (2301);0.497;3.93;2.98;1.50'));
+    expect(r.errors[0]).toMatch(/Needle 1/);
+    expect(r.holes).toEqual([]);
   });
 });

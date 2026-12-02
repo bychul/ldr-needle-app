@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { activeSlots, totals } from '../domain/actions';
-import { parsePlanCsv, type CsvPlanResult } from '../domain/csv';
-import { buildCase, DEFAULT_EXTRAS, DEFAULT_SOURCE_MODEL, DEFAULT_STRENGTH_U, STRENGTH_RANGE_U, DEMO_HOLES, validateNewCase, type ExtraOrder, type PrePlanHole } from '../domain/demo';
+import { caseCodeFromStudy, parsePlanFile, type CsvPlanResult } from '../domain/csv';
+import { buildCase, DEFAULT_EXTRAS, DEFAULT_SOURCE_MODEL, DEFAULT_STRENGTH_U, STRENGTH_RANGE_U, validateNewCase, type ExtraOrder, type PrePlanHole } from '../domain/demo';
 import type { CaseState } from '../domain/types';
 import { Modal } from './Modal';
 import { PlanGrid, type Anchor } from './PlanGrid';
@@ -57,7 +57,7 @@ export function NewCaseScreen({ current, onCreate, onCancel }: { current: CaseSt
   const fileRef = useRef<HTMLInputElement>(null);
   const readCsv = (f?: File) => {
     if (!f) return;
-    f.text().then((text) => setCsv({ name: f.name, r: parsePlanCsv(text) }), () => setCsv({ name: f.name, r: { rows: [], errors: ['Could not read the file'], warnings: [], holes: [] } }));
+    f.text().then((text) => setCsv({ name: f.name, r: parsePlanFile(text) }), () => setCsv({ name: f.name, r: { rows: [], errors: ['Could not read the file'], warnings: [], holes: [] } }));
     if (fileRef.current) fileRef.current.value = '';
   };
   useEffect(() => {
@@ -104,7 +104,7 @@ export function NewCaseScreen({ current, onCreate, onCancel }: { current: CaseSt
           onTapHole={(hole, at) => setPop({ hole, at })} onDrop={() => {}} onViewChange={() => setPop(null)}>
           {pop && <SetupMenu at={pop.at} hole={pop.hole} no={curNo} seeds={curSeeds} onPick={(k) => setHole(pop.hole, k)} onDelete={() => setHole(pop.hole)} close={() => setPop(null)} />}
         </PlanGrid>
-        <div className="muted small hint-line">VariSeed CSV를 불러오거나, pre-plan 위치를 탭하고 seed 수를 고르세요. 직접 입력 시 화면번호는 좌상→우하 순서로 자동 부여되고, needle 번호 = 화면번호입니다. 이미 넣은 위치를 다시 탭하면 seed 수 변경/삭제.</div>
+        <div className="muted small hint-line">VariSeed 파일(Source Location Export .txt 또는 CSV)을 불러오거나, pre-plan 위치를 탭하고 seed 수를 고르세요. 직접 입력 시 화면번호는 좌상→우하 순서로 자동 부여되고, needle 번호 = 화면번호입니다. 이미 넣은 위치를 다시 탭하면 seed 수 변경/삭제.</div>
       </section>
       <aside className="right">
         <div className="panel nc-form">
@@ -129,11 +129,10 @@ export function NewCaseScreen({ current, onCreate, onCancel }: { current: CaseSt
         <div className="panel">
           <h3>Pre-plan: {pre} needles · {preSeeds} seeds</h3>
           <div className="nc-tiles">{byCount.length ? byCount.map((x) => <span key={x.k} className="nc-tile"><b>{x.k}</b> seed × {x.n}</span>) : <span className="muted small">아직 위치가 없습니다.</span>}</div>
-          {d.importedFrom && <div className="muted small">CSV: <b>{d.importedFrom}</b>{d.holes.some((h) => h.displayNumber === undefined) ? ' (위치 추가/삭제로 번호 재부여됨)' : ' · CSV 번호 유지'}</div>}
+          {d.importedFrom && <div className="muted small">VariSeed 파일: <b>{d.importedFrom}</b>{d.holes.some((h) => h.displayNumber === undefined) ? ' (위치 추가/삭제로 번호 재부여됨)' : ' · 파일의 needle 번호 유지'}</div>}
           <div className="row-flex">
-            <button className="primary" onClick={() => fileRef.current?.click()}>CSV 불러오기 (VariSeed)</button>
-            <input ref={fileRef} type="file" accept=".csv,text/csv,text/plain" hidden onChange={(e) => readCsv(e.target.files?.[0])} aria-label="VariSeed CSV file" />
-            <button onClick={() => setD((x) => ({ ...x, holes: DEMO_HOLES.map(([hole, seedCount, retractionMm]) => ({ hole, seedCount, retractionMm })), importedFrom: undefined, caseCode: x.caseCode || 'DEMO-001' }))}>데모 예시</button>
+            <button className="primary" onClick={() => fileRef.current?.click()}>📄 VariSeed 파일 불러오기</button>
+            <input ref={fileRef} type="file" accept=".txt,.csv,text/plain,text/csv" hidden onChange={(e) => readCsv(e.target.files?.[0])} aria-label="VariSeed plan file" />
             <button className="danger" disabled={!pre} onClick={() => setD((x) => ({ ...x, holes: [], importedFrom: undefined }))}>위치 모두 지우기</button>
           </div>
         </div>
@@ -163,14 +162,32 @@ export function NewCaseScreen({ current, onCreate, onCancel }: { current: CaseSt
         </div>
       </aside>
       {csv && (
-        <Modal title={`CSV 검토: ${csv.name}`} tone={csv.r.errors.length ? 'warn' : undefined} onClose={() => setCsv(null)}
+        <Modal title={`파일 검토: ${csv.name}`} tone={csv.r.errors.length ? 'warn' : undefined} onClose={() => setCsv(null)}
           actions={<><button onClick={() => setCsv(null)}>취소</button><button className="primary" disabled={csv.r.errors.length > 0} onClick={() => {
-            setD((x) => ({ ...x, holes: csv.r.holes, importedFrom: csv.name }));
+            const m = csv.r.meta ?? {};
+            const code = caseCodeFromStudy(m.studyName);
+            setD((x) => ({
+              ...x, holes: csv.r.holes, importedFrom: csv.name,
+              ...(m.patientName ? { patientName: m.patientName } : {}),
+              ...(m.patientId ? { patientId: m.patientId } : {}),
+              ...(code && !x.caseCode.trim() ? { caseCode: code } : {}),
+              ...(m.sourceModel ? { sourceModel: m.sourceModel } : {}),
+              ...(m.strengthU !== undefined ? { strength: String(m.strengthU) } : {}),
+            }));
             setCsv(null);
           }}>적용{pre ? ' (현재 위치 대체)' : ''}</button></>}>
           {csv.r.errors.length === 0
-            ? <p>{csv.r.holes.length} needles · {csv.r.holes.reduce((a, h) => a + h.seedCount, 0)} seeds · {[...new Set(csv.r.holes.map((h) => h.seedCount))].sort().map((k) => `${k} seed × ${csv.r.holes.filter((h) => h.seedCount === k).length}`).join(', ')}. CSV의 Needle Number를 화면번호·needle 번호로 그대로 씁니다. Extra는 #{csv.r.holes.length + 1}부터.</p>
+            ? <p>{csv.r.holes.length} needles · {csv.r.holes.reduce((a, h) => a + h.seedCount, 0)} seeds · {[...new Set(csv.r.holes.map((h) => h.seedCount))].sort().map((k) => `${k} seed × ${csv.r.holes.filter((h) => h.seedCount === k).length}`).join(', ')}. 파일의 Needle 번호를 화면번호·needle 번호로 그대로 씁니다. Extra는 #{csv.r.holes.length + 1}부터.</p>
             : <ul className="recon">{csv.r.errors.map((e) => <li key={e} className="rk-IMPLANTED_ORPHAN">{e}</li>)}</ul>}
+          {csv.r.meta && csv.r.errors.length === 0 && (
+            <p className="small">적용하면 채워지는 항목: {[
+              csv.r.meta.patientName && <>환자 <b className="cb-patient">{csv.r.meta.patientName}</b></>,
+              csv.r.meta.patientId && <>ID <b className="cb-patient">{csv.r.meta.patientId}</b></>,
+              !d.caseCode.trim() && caseCodeFromStudy(csv.r.meta.studyName) && <>케이스 코드 <b>{caseCodeFromStudy(csv.r.meta.studyName)}</b></>,
+              csv.r.meta.sourceModel && <>Source <b>{csv.r.meta.sourceModel}</b></>,
+              csv.r.meta.strengthU !== undefined && <>Strength <b>{csv.r.meta.strengthU} U</b></>,
+            ].filter(Boolean).map((x, i) => <span key={i}>{i ? ' · ' : ''}{x}</span>)}</p>
+          )}
           {csv.r.warnings.map((w) => <p key={w} className="muted small">⚠ {w}</p>)}
           {csv.r.rows.length > 0 && (
             <div className="csv-scroll">
