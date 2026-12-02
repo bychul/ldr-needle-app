@@ -8,7 +8,7 @@ import type { CaseState, DomainError, NeedleStatus, PhysicalNeedle, PlanSlot, Re
 import { download } from './download';
 import { useCaseStore } from './store';
 import { Modal } from './ui/Modal';
-import { autoSave, caseDate, caseKey, saveCase, stageLabel, stageOf } from './library';
+import { autoSave, caseDate, caseKey, isInLibrary, saveCase, stageLabel, stageOf } from './library';
 import { CaseLibrary } from './ui/CaseLibrary';
 import { PlanGrid, type Anchor, type DropTarget } from './ui/PlanGrid';
 import { NewCaseScreen } from './ui/NewCaseScreen';
@@ -40,9 +40,13 @@ export default function App() {
   const { state, apply, persisted } = useCaseStore();
   // Keep the on-device library current: the case's 시술전 / 시술완료 copy follows every change (debounced).
   const lastState = useRef(state);
+  const justLoaded = useRef(false); // a saved copy was just opened: don't write it over another copy until it is changed
   useEffect(() => {
     const prev = lastState.current;
     lastState.current = state;
+    if (justLoaded.current) { justLoaded.current = false; return; }
+    // New case: store its Pre-plan copy right away, before any OR change.
+    if (!isInLibrary(state)) autoSave(state);
     // First implant: store the final pre-implant state right away (the debounce could otherwise skip it).
     if (prev !== state && caseKey(prev) === caseKey(state) && stageOf(prev) === 'pre' && stageOf(state) === 'post') autoSave(prev);
     const t = window.setTimeout(() => autoSave(state), 800);
@@ -306,7 +310,7 @@ export default function App() {
         {tab === 'implant' && <ImplantLog state={state} onText={(title, text) => setDlg({ kind: 'text', title, text })} />}
         {tab === 'audit' && <AuditScreen state={state} />}
         {tab === 'library' && <CaseLibrary current={state} onClose={() => setTab('grid')}
-          onLoad={(s) => { saveCase(state); apply({ ok: true, state: s }); setSelectedId(undefined); setPop(null); setTopUp(null); setMode('idle'); setTab('grid'); flash(`📂 케이스 ${s.caseCode} 불러옴`, 'info'); }} />}
+          onLoad={(s) => { saveCase(state); justLoaded.current = true; apply({ ok: true, state: s }); setSelectedId(undefined); setPop(null); setTopUp(null); setMode('idle'); setTab('grid'); flash(`📂 케이스 ${s.caseCode} 불러옴`, 'info'); }} />}
       </main>
 
 

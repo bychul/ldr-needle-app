@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { buildDemoCase } from './domain/demo';
-import { caseKey, exportJson, listSaved, parseCaseFile, saveCase, stageOf } from './library';
+import { autoSave, caseKey, exportJson, fileStage, listSaved, parseCaseFile, saveCase, stageOf } from './library';
 import { markImplantedQuick, setPhase } from './domain/actions';
 import type { CaseState } from './domain/types';
 
@@ -40,5 +40,16 @@ describe('saved copies per stage', () => {
     const list = listSaved();
     expect(list.map((c) => c.stage).sort()).toEqual(['post', 'pre']);
     expect(list.find((c) => c.stage === 'pre')!.state.phase).toBe('IMPLANT');
+  });
+  it('keeps a fixed Pre-plan copy from the first save of a new case', () => {
+    const s = buildDemoCase();
+    autoSave(s);
+    expect(listSaved().map((c) => c.stage).sort()).toEqual(['pre', 'preplan']);
+    const edited = { ...s, operator: 'X' };
+    autoSave(edited);
+    const list = listSaved();
+    expect(list.find((c) => c.stage === 'preplan')!.state.operator).toBe(s.operator);
+    expect(list.find((c) => c.stage === 'pre')!.state.operator).toBe('X');
+    expect(fileStage(exportJson(s, 'preplan'), s)).toBe('preplan');
   });
 });

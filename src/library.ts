@@ -4,9 +4,14 @@ import type { CaseState } from './domain/types';
 
 const LIB_KEY = 'ldr-needle-app:library:v1';
 
-/** Each case keeps two saved copies: 'pre' (before the first needle is implanted) and 'post' (once implanting has started). */
-export type SaveStage = 'pre' | 'post';
-export const stageLabel = (t: SaveStage) => (t === 'pre' ? '시술전' : '시술완료');
+/** Each case keeps up to three saved copies:
+ *  'preplan' – fixed snapshot taken when the case is first saved (VariSeed pre-plan as registered, before OR changes);
+ *  'pre'     – latest state before the first needle is implanted (final plan);
+ *  'post'    – latest state once implanting has started. */
+export type SaveStage = 'preplan' | 'pre' | 'post';
+export const STAGES: SaveStage[] = ['preplan', 'pre', 'post'];
+export const stageLabel = (t: SaveStage) => ({ preplan: 'Pre-plan', pre: '시술전', post: '시술완료' })[t];
+const isStage = (x: unknown): x is SaveStage => STAGES.includes(x as SaveStage);
 
 export type SavedCase = {
   key: string; // caseKey + '|' + stage
@@ -54,9 +59,8 @@ function write(arr: SavedCase[]): boolean {
 
 const strip = (s: CaseState): CaseState => ({ ...s, undoStack: [], redoStack: [] });
 
-/** Save (or overwrite) the case's copy for its current stage (시술전 / 시술완료) in the on-device library. */
-export function saveCase(s: CaseState, now = new Date()): boolean {
-  const stage = stageOf(s);
+/** Save (or overwrite) one copy of the case; by default the copy for its current stage (시술전 / 시술완료). */
+export function saveCase(s: CaseState, now = new Date(), stage: SaveStage = stageOf(s)): boolean {
   const key = savedKey(s, stage);
   const arr = listSaved().filter((c) => c.key !== key);
   arr.push({ key, caseCode: s.caseCode, stage, savedAt: now.toISOString(), state: strip(s) });
@@ -66,10 +70,15 @@ export function saveCase(s: CaseState, now = new Date()): boolean {
 /** Same as saveCase, but skips the write when the stored copy already matches. */
 export function autoSave(s: CaseState): boolean {
   const key = savedKey(s);
-  const prev = listSaved().find((c) => c.key === key);
+  const all = listSaved();
+  // A case seen for the first time (new registration): also keep this state as its fixed Pre-plan copy.
+  if (stageOf(s) === 'pre' && !all.some((c) => caseKey(c.state) === caseKey(s)) && !saveCase(s, new Date(), 'preplan')) return false;
+  const prev = all.find((c) => c.key === key);
   if (prev && JSON.stringify(prev.state) === JSON.stringify(strip(s))) return true;
   return saveCase(s);
 }
+
+export const isInLibrary = (s: CaseState) => listSaved().some((c) => caseKey(c.state) === caseKey(s));
 
 export function deleteSaved(key: string): boolean {
   return write(listSaved().filter((c) => c.key !== key));
@@ -77,8 +86,18 @@ export function deleteSaved(key: string): boolean {
 
 
 /** File content for moving a case to another device. */
-export function exportJson(s: CaseState): string {
-  return JSON.stringify({ app: 'ldr-needle-app', kind: 'case', exportedAt: new Date().toISOString(), state: strip(s) }, null, 1);
+export function exportJson(s: CaseState, stage: SaveStage = stageOf(s)): string {
+  return JSON.stringify({ app: 'ldr-needle-app', kind: 'case', stage, exportedAt: new Date().toISOString(), state: strip(s) }, null, 1);
+}
+
+/** The copy a case file was exported from (older files: derived from the state). */
+export function fileStage(text: string, s: CaseState): SaveStage {
+  try {
+    const st = (JSON.parse(text) as { stage?: unknown }).stage;
+    return isStage(st) ? st : stageOf(s);
+  } catch {
+    return stageOf(s);
+  }
 }
 
 /** Parse a case file (from exportJson; a bare CaseState is accepted too). */
