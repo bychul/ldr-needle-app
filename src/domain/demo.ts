@@ -16,7 +16,7 @@ export type ExtraOrder = { seedCount: number; qty: number };
 export const DEFAULT_EXTRAS: ExtraOrder[] = [{ seedCount: 1, qty: 3 }, { seedCount: 2, qty: 3 }];
 
 function makeNeedle(id: string, seedCount: number, origin: PhysicalNeedle['origin'], model: string, strength: number): PhysicalNeedle {
-  return { id, seedCount, spacingMm: Array(seedCount - 1).fill(10), sourceModel: model, sourceStrengthU: strength, lotId: 'DEMO-LOT', sterile: true, stranded: true, origin, status: 'AVAILABLE' };
+  return { id, seedCount, spacingMm: Array(Math.max(0, Math.trunc(seedCount) - 1 || 0)).fill(10), sourceModel: model, sourceStrengthU: strength, lotId: 'DEMO-LOT', sterile: true, stranded: true, origin, status: 'AVAILABLE' };
 }
 
 /**

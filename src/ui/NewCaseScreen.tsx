@@ -13,6 +13,20 @@ type Draft = { caseCode: string; seqNo?: number; patientName?: string; patientId
 const parseStrength = (t: string) => (/^\s*\d*([.,]\d+)?\s*$/.test(t) && /\d/.test(t) ? Number(t.trim().replace(',', '.')) : NaN);
 const SEEDS = [1, 2, 3, 4, 5];
 
+const clampInt = (v: unknown, min: number, max: number, dflt: number) => { const n = Math.trunc(Number(v)); return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : dflt; };
+
+/** − value + : numbers change only by buttons (no keyboard), so a field can never be empty or out of range. */
+function Stepper({ value, min, max, onChange, label }: { value: number; min: number; max: number; onChange: (v: number) => void; label: string }) {
+  const v = clampInt(value, min, max, min);
+  return (
+    <span className="stepper" role="group" aria-label={label}>
+      <button type="button" onClick={() => onChange(Math.max(min, v - 1))} disabled={v <= min} aria-label={`${label} −`}>−</button>
+      <output aria-live="polite">{v}</output>
+      <button type="button" onClick={() => onChange(Math.min(max, v + 1))} disabled={v >= max} aria-label={`${label} +`}>+</button>
+    </span>
+  );
+}
+
 function loadDraft(current: CaseState): Draft {
   try {
     const raw = localStorage.getItem(DRAFT_KEY);
@@ -22,7 +36,9 @@ function loadDraft(current: CaseState): Draft {
         // Older drafts stored a number and the old demo defaults; move them to the department defaults.
         const strength = d.strength ?? (d.sourceStrengthU === undefined || d.sourceStrengthU === 0.5 ? String(DEFAULT_STRENGTH_U) : String(d.sourceStrengthU));
         const sourceModel = !d.sourceModel || d.sourceModel === 'DEMO-I125' ? DEFAULT_SOURCE_MODEL : d.sourceModel;
-        return { ...d, strength, sourceModel };
+        // Clamp numbers from older drafts (an emptied field was saved as 0 and broke the screen).
+        const extras = d.extras.map((x) => ({ seedCount: clampInt(x.seedCount, 1, 6, 1), qty: clampInt(x.qty, 0, 30, 0) }));
+        return { ...d, extras, qaSeeds: clampInt(d.qaSeeds, 0, 50, 5), strength, sourceModel };
       }
     }
   } catch { /* storage unavailable */ }
@@ -106,7 +122,7 @@ export function NewCaseScreen({ current, onCreate, onCancel }: { current: CaseSt
           <div className="nc-row">
             <label className="nc-field">Source model<input value={d.sourceModel} onChange={(e) => setD((x) => ({ ...x, sourceModel: e.target.value }))} /></label>
             <label className="nc-field">Strength (U)<input type="text" inputMode="decimal" autoComplete="off" placeholder="0.497" title={`${STRENGTH_RANGE_U.min}–${STRENGTH_RANGE_U.max.toFixed(2)} U`} value={d.strength} aria-invalid={!strengthOk} className={strengthOk ? '' : 'bad'} onChange={(e) => setD((x) => ({ ...x, strength: e.target.value }))} aria-label="Source strength (U)" /></label>
-            <label className="nc-field">QA seeds<input type="number" min={0} max={50} value={d.qaSeeds} onChange={(e) => setD((x) => ({ ...x, qaSeeds: Number(e.target.value) }))} /></label>
+            <div className="nc-field">QA seeds<Stepper value={d.qaSeeds} min={0} max={50} onChange={(v) => setD((x) => ({ ...x, qaSeeds: v }))} label="QA seeds" /></div>
           </div>
           {!strengthOk && <div className="nc-err small">Strength는 {STRENGTH_RANGE_U.min}–{STRENGTH_RANGE_U.max.toFixed(2)} U 범위의 숫자만 입력할 수 있습니다.</div>}
         </div>
@@ -128,8 +144,8 @@ export function NewCaseScreen({ current, onCreate, onCancel }: { current: CaseSt
             <tbody>{d.extras.map((x, i) => (
               <tr key={i}>
                 <td>{i + 1}</td>
-                <td><input type="number" min={1} max={6} value={x.seedCount} onChange={(e) => updX(i, { seedCount: Number(e.target.value) })} aria-label={`Extra ${i + 1} seeds`} /></td>
-                <td><input type="number" min={0} max={30} value={x.qty} onChange={(e) => updX(i, { qty: Number(e.target.value) })} aria-label={`Extra ${i + 1} quantity`} /></td>
+                <td><Stepper value={x.seedCount} min={1} max={6} onChange={(v) => updX(i, { seedCount: v })} label={`Extra ${i + 1} seeds`} /></td>
+                <td><Stepper value={x.qty} min={0} max={30} onChange={(v) => updX(i, { qty: v })} label={`Extra ${i + 1} quantity`} /></td>
                 <td>{extraPreview[i]}</td>
                 <td><button onClick={() => setD((y) => ({ ...y, extras: y.extras.filter((_, k) => k !== i) }))} aria-label={`Delete extra row ${i + 1}`}>✕</button></td>
               </tr>

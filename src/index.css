@@ -382,3 +382,8 @@ tr.csv-bad td { color: #ff8a7a; }
 .lib-folder { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; background: var(--panel); }
 .lib-folder .ok { color: var(--green); }
 .lib-folder .warn { color: var(--amber); }
+
+.stepper { display: inline-flex; align-items: center; gap: 4px; }
+.stepper button { min-width: 40px; height: 40px; font-size: 20px; font-weight: 700; padding: 0; }
+.stepper output { min-width: 2em; text-align: center; font-size: 18px; font-weight: 700; color: var(--text); }
+.tbl.edit td { vertical-align: middle; }
