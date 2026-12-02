@@ -70,7 +70,7 @@ export default function App() {
   const implantAndNext = (slotId: string) => {
     const s = slots.find((x) => x.id === slotId)!;
     const r = markImplantedQuick(state, slotId);
-    if (quick(r, `#${s.assignedPhysicalId} implanted at ${s.hole}`) && r.ok) {
+    if (quick(r, '') && r.ok) {
       const q = implantQueue(r.state);
       const after = q.find((x) => !x.implanted && x.displayNumber > s.displayNumber) ?? q.find((x) => !x.implanted);
       setSelectedId(after?.id);
@@ -94,7 +94,8 @@ export default function App() {
     apply(r);
     setPop(null);
     if (!r.ok) setDlg({ kind: 'error', error: r.error });
-    else flash(msg + seedNote(state, r.state));
+    else if (msg) flash(msg + seedNote(state, r.state));
+    else setToast(undefined); // silent actions (Implanted / Anchored): no pop-up over the grid; Undo is in the toolbar
     return r.ok;
   };
   const dropOn = (fromId: string, target: DropTarget) => {
@@ -165,7 +166,30 @@ export default function App() {
 
   return (
     <div className="app">
-      <div className="case-bar" title="Prototype — not validated for clinical use">케이스 <b>{state.caseCode}</b> · {caseDate(state)}</div>
+      <div className="case-bar" title="Prototype — not validated for clinical use">
+        <span className="cb-side" />
+        <span className="cb-title">케이스 <b>{state.caseCode}</b> · {caseDate(state)}</span>
+        <span className="cb-side cb-right">
+          <div className="kebab">
+            <button aria-label="More" aria-expanded={menuOpen} onClick={() => setMenuOpen((o) => !o)}>⋮</button>
+            {menuOpen && (
+              <>
+                <div className="kebab-backdrop" onPointerDown={() => setMenuOpen(false)} />
+                <div className="kebab-menu" role="menu">
+                  <div className="km-info">Case <b>{state.caseCode}</b> · {version.label}</div>
+                  <div className="km-info muted small">Prototype · not validated for clinical use · 버전 {__BUILD_TIME__}</div>
+                  <div className="km-info">{counts}</div>
+                  <label className="km-op">Operator <input value={state.operator} onChange={(e) => apply({ ok: true, state: { ...state, operator: e.target.value } })} /></label>
+                  {([['grid', 'Plan Grid'], ['inventory', 'Case & Inventory'], ['implant', 'Implant Log / Export'], ['audit', `Audit log (${state.audit.length})`]] as [Tab, string][]).map(([k, label]) => (
+                    <button key={k} role="menuitem" className={tab === k ? 'on' : ''} onClick={() => { setTab(k); setMenuOpen(false); }}>{label}</button>
+                  ))}
+                  <button role="menuitem" className={`km-new ${tab === 'newcase' ? 'on' : ''}`} onClick={() => { setTab('newcase'); setMenuOpen(false); }}>＋ 새 케이스 등록</button>
+                </div>
+              </>
+            )}
+          </div>
+        </span>
+      </div>
       {/* One compact toolbar: phase + undo/redo + ⋮ menu (everything else lives in the menu) */}
       <div className={`toolbar ph-${phase}`}>
         {tab !== 'grid' && <button onClick={() => setTab('grid')} aria-label="Back to plan grid">◀ Grid</button>}
@@ -183,24 +207,6 @@ export default function App() {
         <button onClick={() => run(undo(state), 'Undone (logged)')} disabled={!state.undoStack.length} title={state.undoStack.at(-1)?.action} aria-label="Undo">↶<span className="tb-lbl"> Undo</span></button>
         <button onClick={() => run(redo(state), 'Redone (logged)')} disabled={!state.redoStack?.length} title={state.redoStack?.at(-1)?.action} aria-label="Redo">↷<span className="tb-lbl"> Redo</span></button>
         </>)}
-        <div className="kebab">
-          <button aria-label="More" aria-expanded={menuOpen} onClick={() => setMenuOpen((o) => !o)}>⋮</button>
-          {menuOpen && (
-            <>
-              <div className="kebab-backdrop" onPointerDown={() => setMenuOpen(false)} />
-              <div className="kebab-menu" role="menu">
-                <div className="km-info">Case <b>{state.caseCode}</b> · {version.label}</div>
-                <div className="km-info muted small">Prototype · not validated for clinical use · 버전 {__BUILD_TIME__}</div>
-                <div className="km-info">{counts}</div>
-                <label className="km-op">Operator <input value={state.operator} onChange={(e) => apply({ ok: true, state: { ...state, operator: e.target.value } })} /></label>
-                {([['grid', 'Plan Grid'], ['inventory', 'Case & Inventory'], ['implant', 'Implant Log / Export'], ['audit', `Audit log (${state.audit.length})`]] as [Tab, string][]).map(([k, label]) => (
-                  <button key={k} role="menuitem" className={tab === k ? 'on' : ''} onClick={() => { setTab(k); setMenuOpen(false); }}>{label}</button>
-                ))}
-                <button role="menuitem" className={`km-new ${tab === 'newcase' ? 'on' : ''}`} onClick={() => { setTab('newcase'); setMenuOpen(false); }}>＋ 새 케이스 등록</button>
-              </div>
-            </>
-          )}
-        </div>
       </div>
 
       <main className="main">
@@ -240,7 +246,7 @@ export default function App() {
               {phase === 'IMPLANT' ? (<>
                 <CallOut state={state} queue={queue} current={slots.find((x) => x.id === selectedId) ?? firstPending}
                   onGo={(id) => setSelectedId(id)} onImplant={implantAndNext}
-                  onAnchored={(side) => quick(insertAnchor(state, side), `⚓ ${anchorSideLabel(side)} anchored (logged)`)}
+                  onAnchored={(side) => quick(insertAnchor(state, side), '')}
                 />
                 <SeedSummaryPanel state={state} />
               </>) : (<>
