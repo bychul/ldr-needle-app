@@ -311,3 +311,39 @@ tr.csv-bad td { color: #ff8a7a; }
 .slot.current .body { stroke: var(--cyan); stroke-width: 3.5; }
 @keyframes cur-pulse { 0%, 100% { stroke-opacity: 1; fill-opacity: 1; } 50% { stroke-opacity: .35; fill-opacity: .4; } }
 @media (prefers-reduced-motion: reduce) { .slot.current .current-halo { animation: none; } }
+
+/* ---- Phones (user 2026-12-02): one-line toolbar, grid + call-out panel on one screen ---- */
+@media (max-width: 600px), (max-height: 500px) and (orientation: landscape) {
+  .case-bar { padding: 2px 8px; font-size: .85rem; }
+  .toolbar { flex-wrap: nowrap; gap: 6px; padding: 4px 6px; }
+  .toolbar button { padding: 6px 10px; white-space: nowrap; }
+  .toolbar .tb-lbl, .toolbar .ph-steps, .toolbar .tb-chip { display: none; }
+  .grid-wrap > .legend, .left > .hint-line { display: none; }
+  .left { padding: 4px; gap: 4px; }
+  .right { padding: 4px; gap: 6px; }
+  .callout { gap: 4px; padding: 8px; }
+  .co-line { padding: 0 10px; }
+  .co-label { font-size: .85rem; }
+  .co-dn, .co-needle, .co-hole { font-size: 2.2rem; }
+  .callout .big-btn { min-height: 50px; }
+  .callout .co-next, .callout > .muted.small { display: none; }
+  .toolbar button[aria-label="Undo"], .toolbar button[aria-label="Redo"] { font-size: 1.3rem; padding: 2px 12px; }
+  .co-actions { grid-template-columns: 44px 1fr 44px; }
+  .callout .big-btn { font-size: 1.05rem; white-space: nowrap; }
+  .toast { top: 84px; bottom: auto; }
+}
+@media (max-width: 600px) {
+  .grid-screen { min-height: 0; }
+  .left { min-height: 0; flex: none; }
+  .grid-wrap { min-height: 0; flex: none; }
+  .grid-wrap > .plan-svg { flex: none; height: min(40dvh, calc((100vw - 18px) / 1.27)); }
+  .right { flex: none; overflow: visible; }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  .grid-screen { flex-direction: row; height: 100%; min-height: 0; }
+  .left { min-height: 0; }
+  .grid-wrap { min-height: 0; }
+  .right { min-width: 300px; max-width: 320px; flex: none; border-top: none; border-left: 1px solid var(--line); }
+  .co-label { width: 6em; }
+  .co-dn, .co-needle, .co-hole { font-size: 1.8rem; }
+}

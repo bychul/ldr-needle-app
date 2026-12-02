@@ -176,12 +176,12 @@ export default function App() {
           <span className={phase === 'IMPLANT' ? 'on' : ''}>② 시술</span>
         </div>
         {phase === 'PLANNING'
-          ? <button className="primary" onClick={() => switchPhase('IMPLANT')}>최종 플랜 확정 → 시술</button>
-          : <button onClick={() => switchPhase('PLANNING')}>← 계획 수정</button>}
+          ? <button className="primary" onClick={() => switchPhase('IMPLANT')}><span className="tb-lbl">최종 플랜 </span>확정 → 시술</button>
+          : <button onClick={() => switchPhase('PLANNING')}>← 계획<span className="tb-lbl"> 수정</span></button>}
         <span className="tb-spacer" />
         <span className={`tb-chip ${t.reconciles ? 'c-ok' : 'c-bad'}`} title="Implant seed totals">{t.reconciles ? `✓ ${t.totalImplantSeeds}` : '✗ totals'}</span>
-        <button onClick={() => run(undo(state), 'Undone (logged)')} disabled={!state.undoStack.length} title={state.undoStack.at(-1)?.action} aria-label="Undo">↶ Undo</button>
-        <button onClick={() => run(redo(state), 'Redone (logged)')} disabled={!state.redoStack?.length} title={state.redoStack?.at(-1)?.action} aria-label="Redo">↷ Redo</button>
+        <button onClick={() => run(undo(state), 'Undone (logged)')} disabled={!state.undoStack.length} title={state.undoStack.at(-1)?.action} aria-label="Undo">↶<span className="tb-lbl"> Undo</span></button>
+        <button onClick={() => run(redo(state), 'Redone (logged)')} disabled={!state.redoStack?.length} title={state.redoStack?.at(-1)?.action} aria-label="Redo">↷<span className="tb-lbl"> Redo</span></button>
         </>)}
         <div className="kebab">
           <button aria-label="More" aria-expanded={menuOpen} onClick={() => setMenuOpen((o) => !o)}>⋮</button>
