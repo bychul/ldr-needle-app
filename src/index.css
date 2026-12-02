@@ -353,3 +353,11 @@ tr.csv-bad td { color: #ff8a7a; }
 .case-bar .cb-title { flex: 1; }
 .case-bar .kebab > button { padding: 2px 12px; min-height: 30px; font-size: 1.1rem; background: transparent; border-color: transparent; }
 .case-bar .kebab-menu { text-align: left; }
+
+/* Change highlight instead of pop-up messages */
+.slot.blink .body { animation: blink-body .4s ease-in-out 3; }
+@keyframes blink-body { 0%, 100% { stroke: inherit; } 50% { stroke: #ffffff; stroke-width: 6; fill: rgba(255, 255, 255, .45); } }
+.hole.blink .tcross { animation: blink-cross .4s ease-in-out 3; }
+@keyframes blink-cross { 50% { stroke: #ffffff; stroke-width: 5; } }
+.toast.warn { top: 8px; bottom: auto; font-size: .85rem; padding: 6px 12px; background: #2a2208; border-color: var(--amber); color: #ffe27a; max-width: 92vw; }
+@media (prefers-reduced-motion: reduce) { .slot.blink .body, .hole.blink .tcross { animation-duration: 1.2s; animation-iteration-count: 1; } }

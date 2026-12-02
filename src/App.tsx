@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   addSlotWithNeedle, activeSlots, activeVersion, allocationCsv, assignNeedle, candidatesFor, createPlanVersion, diffVersions, lockPlan, markImplanted, markImplantedQuick, toggleAnchor, insertAnchor, pendingAnchors, suggestAnchors, anchorSideFor, anchorAt, anchorSideLabel, movePosition, planSummary, implantQueue, setPhase,
   removePosition, replaceNeedle, setNeedleStatus, setPlanReviewed, swapAllocations, totals, undo, redo,
@@ -77,25 +77,48 @@ export default function App() {
     }
   };
 
-  const flash = (msg: string) => {
+  // Pop-up messages removed (user 2026-12-02): what changed blinks on the grid instead; only warnings show (small, top).
+  const [blink, setBlink] = useState<{ ids: Set<string>; holes: Set<string> }>();
+  const blinkTimer = useRef<number>(undefined);
+  const highlight = (before: CaseState, after: CaseState) => {
+    const b = new Map(activeSlots(before).map((x) => [x.id, x]));
+    const a = activeSlots(after);
+    const ids = new Set(a.filter((x) => { const o = b.get(x.id); return !o || o.hole !== x.hole || o.assignedPhysicalId !== x.assignedPhysicalId || o.seedCount !== x.seedCount || o.implanted !== x.implanted; }).map((x) => x.id));
+    const anchorKey = (s: CaseState) => new Set((s.anchors ?? []).map((x) => `${x.side}${x.hole}${x.status}`));
+    const ka = anchorKey(after), kb = anchorKey(before);
+    const anchorHoles = [...(before.anchors ?? []), ...(after.anchors ?? [])].filter((x) => !ka.has(`${x.side}${x.hole}${x.status}`) || !kb.has(`${x.side}${x.hole}${x.status}`)).map((x) => x.hole);
+    a.filter((x) => anchorHoles.includes(x.hole)).forEach((x) => ids.add(x.id));
+    const aIds = new Set(a.map((x) => x.id));
+    const holes = new Set([...b.values()].filter((x) => !aIds.has(x.id) || ids.has(x.id)).map((x) => x.hole).filter((h) => !a.some((x) => x.hole === h)));
+    if (!ids.size && !holes.size) return;
+    setBlink({ ids, holes });
+    window.clearTimeout(blinkTimer.current);
+    blinkTimer.current = window.setTimeout(() => setBlink(undefined), 1300);
+  };
+  const flash = (msg: string, isWarning = false) => {
+    if (!isWarning) return;
     setToast(msg);
     window.clearTimeout(toastTimer.current);
-    toastTimer.current = window.setTimeout(() => setToast(undefined), 4000);
+    toastTimer.current = window.setTimeout(() => setToast(undefined), 5000);
   };
   const seedNote = (before: CaseState, after: CaseState) => {
     const notes = activeSlots(after).flatMap((s) => {
       const b = before.slots.find((x) => x.id === s.id);
       return b && b.seedCount !== s.seedCount ? [`slot ${s.displayNumber}: ${b.seedCount}→${s.seedCount} seeds`] : [];
     });
-    return notes.length ? ` · ${notes.join(', ')}` : '';
+    return notes.length ? `⚠ seed 수 변경 · ${notes.join(', ')}` : '';
   };
   /** Apply immediately (no dialog) — used by the quick menu and drag & drop. Undo is offered in the toast. */
   const quick = (r: Result, msg: string) => {
+    void msg; // kept for the audit-style wording at call sites; no pop-up any more
     apply(r);
     setPop(null);
     if (!r.ok) setDlg({ kind: 'error', error: r.error });
-    else if (msg) flash(msg + seedNote(state, r.state));
-    else setToast(undefined); // silent actions (Implanted / Anchored): no pop-up over the grid; Undo is in the toolbar
+    else {
+      highlight(state, r.state);
+      const warn = seedNote(state, r.state);
+      if (warn) flash(warn, true); else setToast(undefined);
+    }
     return r.ok;
   };
   const dropOn = (fromId: string, target: DropTarget) => {
@@ -115,6 +138,7 @@ export default function App() {
   };
   const run = (r: Result, okMsg?: string) => {
     apply(r);
+    if (r.ok) highlight(state, r.state);
     if (!r.ok) setDlg({ kind: 'error', error: r.error });
     else {
       setDlg(null);
@@ -213,7 +237,7 @@ export default function App() {
         {tab === 'grid' && (
           <div className="grid-screen">
             <section className="left">
-              <PlanGrid state={state} slots={slots} selectedId={phase === 'IMPLANT' ? callOutSlotId : selectedId} currentId={phase === 'IMPLANT' ? callOutSlotId : undefined} selectedHole={pop && 'hole' in pop.target ? pop.target.hole : undefined}
+              <PlanGrid state={state} slots={slots} blinkIds={blink?.ids} blinkHoles={blink?.holes} selectedId={phase === 'IMPLANT' ? callOutSlotId : selectedId} currentId={phase === 'IMPLANT' ? callOutSlotId : undefined} selectedHole={pop && 'hole' in pop.target ? pop.target.hole : undefined}
                 swapFromId={mode === 'swap' ? selectedId : undefined} onTapSlot={tapSlot} readOnly={phase === 'IMPLANT'}
                 showAnchors
                 onTapHole={(hole, at) => { setTopUp(null); setMode('idle'); setSelectedId(undefined); setPop({ target: { hole }, at }); }}
@@ -285,7 +309,7 @@ export default function App() {
       </main>
 
 
-      {toast && <div className="toast" role="status">{toast} {state.undoStack.length > 0 && <button onClick={() => { (run(undo(state)), setToast(undefined)); }}>Undo</button>} {!!state.redoStack?.length && <button onClick={() => { (run(redo(state)), setToast(undefined)); }}>Redo</button>}</div>}
+      {toast && <div className="toast warn" role="status" onClick={() => setToast(undefined)}>{toast}</div>}
       {dlg && <Dialogs key={JSON.stringify(dlg)} dlg={dlg} state={state} close={() => setDlg(null)} run={run} onDone={() => setMode('idle')} />}
     </div>
   );
@@ -299,9 +323,18 @@ function caseDate(s: CaseState): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
+/** Touch: the click that follows the opening tap would land on whatever control appears under the finger
+ * (e.g. the anchor checkbox). Menus ignore input for a short moment after opening. */
+function useArmed(ms = 350) {
+  const [armed, setArmed] = useState(false);
+  useEffect(() => { const t = window.setTimeout(() => setArmed(true), ms); return () => window.clearTimeout(t); }, [ms]);
+  return armed;
+}
+
 // ------------------------------------------------------------------ Seed top-up menu (implant phase, needle added in the OR)
 
 function TopUpMenu({ state, slotId, at, close, onMove }: { state: CaseState; slotId: string; at: Anchor; close: () => void; onMove: (hole: string) => void }) {
+  const armed = useArmed();
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState({ left: at.left + 18, top: at.top - 20 });
   useLayoutEffect(() => {
@@ -322,7 +355,7 @@ function TopUpMenu({ state, slotId, at, close, onMove }: { state: CaseState; slo
   const [hole, setHole] = useState(holes[0]?.h ?? '');
   if (!slot || slot.implanted) return null;
   return (
-    <div className="qmenu" ref={ref} style={{ left: pos.left, top: pos.top }} role="dialog" aria-label="Seed top-up" onPointerDown={(e) => e.stopPropagation()}>
+    <div className="qmenu" ref={ref} style={{ left: pos.left, top: pos.top, pointerEvents: armed ? undefined : 'none' }} role="dialog" aria-label="Seed top-up" onPointerDown={(e) => e.stopPropagation()}>
       <div className="qm-head"><span>화면 <b className="lg-plan">{slot.displayNumber}</b> · #{slot.assignedPhysicalId} · {slot.hole}</span><button className="x" onClick={close} aria-label="Close menu">✕</button></div>
       <div className="qm-label">이식된 위치로 옮겨 보충 (화면번호 {slot.displayNumber} 유지)</div>
       {holes.length ? (
@@ -345,6 +378,7 @@ function QuickMenu({ state, target, at, close, onRemove, onPick, onImplant, onAn
   onRemove: (slotId: string, needleId?: string) => void; onPick: (n: PhysicalNeedle) => void; onImplant: (slotId: string) => void;
   onAnchor: (hole: string) => void;
 }) {
+  const armed = useArmed();
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState({ left: at.left + 18, top: at.top - 20 });
   useLayoutEffect(() => {
@@ -364,7 +398,7 @@ function QuickMenu({ state, target, at, close, onRemove, onPick, onImplant, onAn
   const atHole = 'hole' in target ? state.slots.filter((s) => s.planVersionId === state.activeVersionId && s.hole === target.hole) : [];
   const title = !slot && atHole.length ? <>Extra needle at <b>{(target as { hole: string }).hole}</b> <span className="muted small">(implanted here: {atHole.map((s) => `#${s.assignedPhysicalId}`).join(', ')})</span></> : slot ? <>Slot <b className="lg-plan">{slot.displayNumber}</b> · {slot.hole} · <b className="lg-seed">{slot.seedCount}</b> seed{slot.seedCount > 1 ? 's' : ''}{needle ? <> · <b>#{needle.id}</b></> : ''}</> : <>New position <b>{(target as { hole: string }).hole}</b></>;
   return (
-    <div className="qmenu" ref={ref} style={{ left: pos.left, top: pos.top }} role="dialog" aria-label="Needle actions" onPointerDown={(e) => e.stopPropagation()}>
+    <div className="qmenu" ref={ref} style={{ left: pos.left, top: pos.top, pointerEvents: armed ? undefined : 'none' }} role="dialog" aria-label="Needle actions" onPointerDown={(e) => e.stopPropagation()}>
       <div className="qm-head"><span>{title}</span><button className="x" onClick={close} aria-label="Close menu">✕</button></div>
       {slot?.implanted ? <div className="locked-note">🔒 Implanted — locked.</div> : (
         <>
