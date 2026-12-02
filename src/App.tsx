@@ -8,7 +8,7 @@ import type { CaseState, DomainError, NeedleStatus, PhysicalNeedle, PlanSlot, Re
 import { download } from './download';
 import { useCaseStore } from './store';
 import { Modal } from './ui/Modal';
-import { caseDate, saveCase } from './library';
+import { autoSave, caseDate, caseKey, saveCase, stageLabel, stageOf } from './library';
 import { CaseLibrary } from './ui/CaseLibrary';
 import { PlanGrid, type Anchor, type DropTarget } from './ui/PlanGrid';
 import { NewCaseScreen } from './ui/NewCaseScreen';
@@ -38,6 +38,16 @@ const STATUS_KO: Record<NeedleStatus, string> = {
 
 export default function App() {
   const { state, apply, persisted } = useCaseStore();
+  // Keep the on-device library current: the case's 시술전 / 시술완료 copy follows every change (debounced).
+  const lastState = useRef(state);
+  useEffect(() => {
+    const prev = lastState.current;
+    lastState.current = state;
+    // First implant: store the final pre-implant state right away (the debounce could otherwise skip it).
+    if (prev !== state && caseKey(prev) === caseKey(state) && stageOf(prev) === 'pre' && stageOf(state) === 'post') autoSave(prev);
+    const t = window.setTimeout(() => autoSave(state), 800);
+    return () => window.clearTimeout(t);
+  }, [state]);
   const [tab, setTab] = useState<Tab>('grid');
   const [selectedId, setSelectedId] = useState<string>();
   const [mode, setMode] = useState<'idle' | 'replace' | 'swap'>('idle');
@@ -194,8 +204,8 @@ export default function App() {
                   {([['grid', 'Plan Grid'], ['inventory', 'Case & Inventory'], ['implant', 'Implant Log / Export'], ['audit', `Audit log (${state.audit.length})`]] as [Tab, string][]).map(([k, label]) => (
                     <button key={k} role="menuitem" className={tab === k ? 'on' : ''} onClick={() => { setTab(k); setMenuOpen(false); }}>{label}</button>
                   ))}
-                  <button role="menuitem" onClick={() => { setMenuOpen(false); flash(saveCase(state) ? `💾 케이스 ${state.caseCode} 저장됨 (이 기기)` : '⚠ 저장 공간이 부족해 저장하지 못했습니다.', 'info'); }}>💾 케이스 저장</button>
-                <button role="menuitem" className={tab === 'library' ? 'on' : ''} onClick={() => { setTab('library'); setMenuOpen(false); }}>📂 케이스 불러오기 / 파일</button>
+                  <button role="menuitem" onClick={() => { setMenuOpen(false); flash(saveCase(state) ? `💾 ${stageLabel(stageOf(state))} 저장본을 이 기기에 저장 (파일은 📂에서 내보내기)` : '⚠ 저장 공간이 부족해 저장하지 못했습니다.', 'info'); }}>💾 이 기기에 저장 ({stageLabel(stageOf(state))})</button>
+                <button role="menuitem" className={tab === 'library' ? 'on' : ''} onClick={() => { setTab('library'); setMenuOpen(false); }}>📂 저장된 케이스 · 파일 내보내기</button>
                 <button role="menuitem" className={`km-new ${tab === 'newcase' ? 'on' : ''}`} onClick={() => { setTab('newcase'); setMenuOpen(false); }}>＋ 새 케이스 등록</button>
                 </div>
               </>

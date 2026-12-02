@@ -371,3 +371,8 @@ tr.csv-bad td { color: #ff8a7a; }
 .lib-patient { color: #ffe27a; font-weight: 700; }
 .case-bar .cb-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .nc-row.nc-patient { grid-template-columns: 1.4fr 1fr; }
+
+.lib-stage { display: inline-block; font-size: 12px; font-weight: 700; padding: 1px 7px; border-radius: 9px; border: 1px solid; vertical-align: 1px; }
+.lib-stage.pre { color: var(--cyan); border-color: var(--cyan); }
+.lib-stage.post { color: var(--implant); border-color: var(--implant); }
+.lib-help p { margin: 0 0 4px; }
