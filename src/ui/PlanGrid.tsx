@@ -36,8 +36,6 @@ type Props = {
   onDrop: (fromSlotId: string, target: DropTarget) => void;
   onViewChange?: () => void;
   showAnchors?: boolean; // implant phase: draw anchoring-needle markers (display only; changed from the call-out panel list)
-  blinkIds?: Set<string>; // needles just changed: blink ~1 s (replaces pop-up messages)
-  blinkHoles?: Set<string>; // positions just emptied (removed / moved away)
   currentId?: string; // implant phase: the needle waiting for anchoring/implanting — drawn enlarged with a pulsing halo
   readOnly?: boolean; // implant phase: no drag (adding at empty positions stays allowed)
   children?: ReactNode; // popover, positioned by the parent with the anchor
@@ -46,7 +44,7 @@ type Props = {
 type View = { k: number };
 type Drag = { fromId: string; needleId: string; x: number; y: number; target?: DropTarget; valid: boolean };
 
-export function PlanGrid({ state, slots, selectedId, selectedHole, swapFromId, onTapSlot, onTapHole, onDrop, showAnchors, onViewChange, readOnly, currentId, blinkIds, blinkHoles, children }: Props) {
+export function PlanGrid({ state, slots, selectedId, selectedHole, swapFromId, onTapSlot, onTapHole, onDrop, showAnchors, onViewChange, readOnly, currentId, children }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   const gRef = useRef<SVGGElement>(null);
@@ -227,7 +225,7 @@ export function PlanGrid({ state, slots, selectedId, selectedHole, swapFromId, o
               const free = !occupiedHoles.has(hole);
               const hot = free && (isTarget({ hole }) || selectedHole === hole);
               return (
-                <g key={hole} data-hole={free ? hole : undefined} className={`hole ${hot ? 'hot' : ''}${blinkHoles?.has(hole) ? ' blink' : ''}`} tabIndex={free ? 0 : -1} role={free ? 'button' : undefined}
+                <g key={hole} data-hole={free ? hole : undefined} className={`hole ${hot ? 'hot' : ''}`} tabIndex={free ? 0 : -1} role={free ? 'button' : undefined}
                   aria-label={free ? `Empty template position ${hole}. Add a needle here.` : undefined}
                   onKeyDown={free ? (e) => keyTap(e, (at) => onTapHole(hole, at)) : undefined}>
                   {free && <rect x={x - 24} y={y - 24} width={48} height={48} className="hit" />}
@@ -260,7 +258,7 @@ export function PlanGrid({ state, slots, selectedId, selectedHole, swapFromId, o
             const anchor = showAnchors && stackIdx === 0 && !s.implanted ? (state.anchors ?? []).find((a) => a.hole === s.hole && a.status !== 'REMOVED') : undefined;
             const label = `${anchor ? `Anchoring needle ${anchor.side} ${anchor.status.toLowerCase()}, ` : ''}Plan ${s.displayNumber}, hole ${s.hole}, ${s.seedCount} seed${s.seedCount > 1 ? 's' : ''}${s.plannedSeedCount !== undefined ? ` (pre-plan ${s.plannedSeedCount})` : ''}, ${needle ? `needle ${needle.id}${s.implanted ? ' implanted' : ''}` : 'unallocated'}${s.addedInOr ? ', added in OR' : ''}`;
             return (
-              <g key={s.id} data-slot={s.id} className={`${cls}${s.id === currentId ? ' current' : ''}${blinkIds?.has(s.id) ? ' blink' : ''}`} tabIndex={0} role="button" aria-label={label} aria-pressed={selectedId === s.id}
+              <g key={s.id} data-slot={s.id} className={`${cls}${s.id === currentId ? ' current' : ''}`} tabIndex={0} role="button" aria-label={label} aria-pressed={selectedId === s.id}
                 transform={s.id === currentId ? `translate(${x} ${y}) scale(${CURRENT_SCALE}) translate(${-x} ${-y})` : undefined}
                 onKeyDown={(e) => keyTap(e, (at) => onTapSlot(s.id, at))}>
                 {s.id === currentId && <circle cx={x} cy={y} r={R + 9} className="current-halo" />}

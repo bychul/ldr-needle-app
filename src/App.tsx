@@ -77,24 +77,7 @@ export default function App() {
     }
   };
 
-  // Pop-up messages removed (user 2026-12-02): what changed blinks on the grid instead; only warnings show (small, top).
-  const [blink, setBlink] = useState<{ ids: Set<string>; holes: Set<string> }>();
-  const blinkTimer = useRef<number>(undefined);
-  const highlight = (before: CaseState, after: CaseState) => {
-    const b = new Map(activeSlots(before).map((x) => [x.id, x]));
-    const a = activeSlots(after);
-    const ids = new Set(a.filter((x) => { const o = b.get(x.id); return !o || o.hole !== x.hole || o.assignedPhysicalId !== x.assignedPhysicalId || o.seedCount !== x.seedCount || o.implanted !== x.implanted; }).map((x) => x.id));
-    const anchorKey = (s: CaseState) => new Set((s.anchors ?? []).map((x) => `${x.side}${x.hole}${x.status}`));
-    const ka = anchorKey(after), kb = anchorKey(before);
-    const anchorHoles = [...(before.anchors ?? []), ...(after.anchors ?? [])].filter((x) => !ka.has(`${x.side}${x.hole}${x.status}`) || !kb.has(`${x.side}${x.hole}${x.status}`)).map((x) => x.hole);
-    a.filter((x) => anchorHoles.includes(x.hole)).forEach((x) => ids.add(x.id));
-    const aIds = new Set(a.map((x) => x.id));
-    const holes = new Set([...b.values()].filter((x) => !aIds.has(x.id) || ids.has(x.id)).map((x) => x.hole).filter((h) => !a.some((x) => x.hole === h)));
-    if (!ids.size && !holes.size) return;
-    setBlink({ ids, holes });
-    window.clearTimeout(blinkTimer.current);
-    blinkTimer.current = window.setTimeout(() => setBlink(undefined), 1300);
-  };
+  // Pop-up messages and change blinking removed (user 2026-12-02); only warnings show (small, top). Undo/Redo in the toolbar.
   const flash = (msg: string, isWarning = false) => {
     if (!isWarning) return;
     setToast(msg);
@@ -115,7 +98,6 @@ export default function App() {
     setPop(null);
     if (!r.ok) setDlg({ kind: 'error', error: r.error });
     else {
-      highlight(state, r.state);
       const warn = seedNote(state, r.state);
       if (warn) flash(warn, true); else setToast(undefined);
     }
@@ -138,7 +120,6 @@ export default function App() {
   };
   const run = (r: Result, okMsg?: string) => {
     apply(r);
-    if (r.ok) highlight(state, r.state);
     if (!r.ok) setDlg({ kind: 'error', error: r.error });
     else {
       setDlg(null);
@@ -237,7 +218,7 @@ export default function App() {
         {tab === 'grid' && (
           <div className="grid-screen">
             <section className="left">
-              <PlanGrid state={state} slots={slots} blinkIds={blink?.ids} blinkHoles={blink?.holes} selectedId={phase === 'IMPLANT' ? callOutSlotId : selectedId} currentId={phase === 'IMPLANT' ? callOutSlotId : undefined} selectedHole={pop && 'hole' in pop.target ? pop.target.hole : undefined}
+              <PlanGrid state={state} slots={slots} selectedId={phase === 'IMPLANT' ? callOutSlotId : selectedId} currentId={phase === 'IMPLANT' ? callOutSlotId : undefined} selectedHole={pop && 'hole' in pop.target ? pop.target.hole : undefined}
                 swapFromId={mode === 'swap' ? selectedId : undefined} onTapSlot={tapSlot} readOnly={phase === 'IMPLANT'}
                 showAnchors
                 onTapHole={(hole, at) => { setTopUp(null); setMode('idle'); setSelectedId(undefined); setPop({ target: { hole }, at }); }}
