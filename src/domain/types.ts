@@ -76,7 +76,8 @@ export type Snapshot = Pick<CaseState, 'needles' | 'slots' | 'planVersions' | 'a
 
 export type CaseState = {
   schema: 1;
-  caseCode: string; // never a patient identifier
+  caseCode: string; // short case code (kept separate from patient data)
+  patient?: { name: string; id: string }; // clinical use (user 2026-12-02): stays on the device / in exported files only
   operator: string;
   sourceModel: string;
   sourceStrengthU: number;

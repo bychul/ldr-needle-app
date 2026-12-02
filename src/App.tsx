@@ -177,7 +177,7 @@ export default function App() {
     <div className="app">
       <div className="case-bar" title="Prototype — not validated for clinical use">
         <span className="cb-side" />
-        <span className="cb-title">케이스 <b>{state.caseCode}</b> · {caseDate(state)}</span>
+        <span className="cb-title">케이스 <b>{state.caseCode}</b>{state.patient && (state.patient.name || state.patient.id) ? <> · <span className="cb-patient">{state.patient.name}{state.patient.id ? ` (${state.patient.id})` : ''}</span></> : null} · {caseDate(state)}</span>
         <span className="cb-side cb-right">
           <div className="kebab">
             <button aria-label="More" aria-expanded={menuOpen} onClick={() => setMenuOpen((o) => !o)}>⋮</button>
@@ -188,6 +188,8 @@ export default function App() {
                   <div className="km-info">Case <b>{state.caseCode}</b> · {version.label}</div>
                   <div className="km-info muted small">Prototype · not validated for clinical use · 버전 {__BUILD_TIME__}</div>
                   <div className="km-info">{counts}</div>
+                  <label className="km-op">환자 이름 <input value={state.patient?.name ?? ''} maxLength={40} autoComplete="off" onChange={(e) => apply({ ok: true, state: { ...state, patient: { name: e.target.value, id: state.patient?.id ?? '' } } })} /></label>
+                  <label className="km-op">환자 ID <input value={state.patient?.id ?? ''} maxLength={24} autoComplete="off" onChange={(e) => apply({ ok: true, state: { ...state, patient: { name: state.patient?.name ?? '', id: e.target.value } } })} /></label>
                   <label className="km-op">Operator <input value={state.operator} onChange={(e) => apply({ ok: true, state: { ...state, operator: e.target.value } })} /></label>
                   {([['grid', 'Plan Grid'], ['inventory', 'Case & Inventory'], ['implant', 'Implant Log / Export'], ['audit', `Audit log (${state.audit.length})`]] as [Tab, string][]).map(([k, label]) => (
                     <button key={k} role="menuitem" className={tab === k ? 'on' : ''} onClick={() => { setTab(k); setMenuOpen(false); }}>{label}</button>

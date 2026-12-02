@@ -82,6 +82,8 @@ export type DemoOptions = { extras?: ExtraOrder[]; preallocate?: boolean; qaSeed
 export type PrePlanHole = { hole: string; seedCount: number; retractionMm?: number; displayNumber?: number }; // displayNumber: from an imported plan (else auto)
 export type NewCaseInput = {
   caseCode: string;
+  patientName?: string;
+  patientId?: string;
   holes: PrePlanHole[];
   extras?: ExtraOrder[];
   sourceModel?: string;
@@ -93,12 +95,12 @@ export type NewCaseInput = {
   importedFrom?: string; // file name of an imported VariSeed CSV (audit only)
 };
 
-/** Case code must not be a patient identifier: short code of letters, digits, '.', '_' or '-' only. */
+/** Case code: short code of letters, digits, '.', '_' or '-' only (patient name/ID have their own fields). */
 export const CASE_CODE_RE = /^[A-Za-z0-9._-]{1,24}$/;
 
 export function validateNewCase(input: NewCaseInput): string[] {
   const e: string[] = [];
-  if (!CASE_CODE_RE.test(input.caseCode.trim())) e.push('Case code: 1–24 characters, letters/digits/.-_ only (no patient name or ID)');
+  if (!CASE_CODE_RE.test(input.caseCode.trim())) e.push('Case code: 1–24 characters, letters/digits/.-_ only');
   if (!input.holes.length) e.push('Add at least one pre-plan position');
   const seen = new Set<string>();
   for (const h of input.holes) {
@@ -146,6 +148,7 @@ export function buildCase(input: NewCaseInput): CaseState {
   return {
     schema: 1,
     caseCode: input.caseCode.trim(),
+    ...(input.patientName?.trim() || input.patientId?.trim() ? { patient: { name: input.patientName?.trim() ?? '', id: input.patientId?.trim() ?? '' } } : {}),
     operator: input.operator ?? (input.demo ? 'Demo Operator' : ''),
     sourceModel: model,
     sourceStrengthU: strength,

@@ -7,7 +7,7 @@ import { Modal } from './Modal';
 import { PlanGrid, type Anchor } from './PlanGrid';
 
 const DRAFT_KEY = 'ldr-needle-app:newcase-draft:v1';
-type Draft = { caseCode: string; holes: PrePlanHole[]; extras: ExtraOrder[]; qaSeeds: number; sourceModel: string; strength: string; importedFrom?: string };
+type Draft = { caseCode: string; patientName?: string; patientId?: string; holes: PrePlanHole[]; extras: ExtraOrder[]; qaSeeds: number; sourceModel: string; strength: string; importedFrom?: string };
 /** Strength typed as text (decimal keypad); accepts 0.497 or 0,497. NaN when not a number. */
 const parseStrength = (t: string) => (/^\s*\d*([.,]\d+)?\s*$/.test(t) && /\d/.test(t) ? Number(t.trim().replace(',', '.')) : NaN);
 const SEEDS = [1, 2, 3, 4, 5];
@@ -51,7 +51,7 @@ export function NewCaseScreen({ current, onCreate, onCancel }: { current: CaseSt
   const slots = activeSlots(preview).sort((a, b) => a.displayNumber - b.displayNumber);
   const strengthU = parseStrength(d.strength);
   const strengthOk = strengthU >= STRENGTH_RANGE_U.min - 1e-9 && strengthU <= STRENGTH_RANGE_U.max + 1e-9;
-  const input = { caseCode: d.caseCode, holes: d.holes, extras: d.extras, qaSeeds: d.qaSeeds, sourceModel: d.sourceModel, sourceStrengthU: strengthU, importedFrom: d.importedFrom };
+  const input = { caseCode: d.caseCode, patientName: d.patientName, patientId: d.patientId, holes: d.holes, extras: d.extras, qaSeeds: d.qaSeeds, sourceModel: d.sourceModel, sourceStrengthU: strengthU, importedFrom: d.importedFrom };
   const errs = validateNewCase(input);
   const t = totals(preview);
   const byCount = SEEDS.map((k) => ({ k, n: d.holes.filter((h) => h.seedCount === k).length })).filter((x) => x.n);
@@ -95,7 +95,12 @@ export function NewCaseScreen({ current, onCreate, onCancel }: { current: CaseSt
           <label className="nc-field">케이스 코드
             <input value={d.caseCode} maxLength={24} placeholder="예: OR-2026-001" onChange={(e) => setD((x) => ({ ...x, caseCode: e.target.value }))} aria-label="Case code" />
           </label>
-          <div className="muted small">환자 이름·등록번호는 넣지 마세요(영문/숫자/.-_ 만 허용).</div>
+          <div className="muted small">영문/숫자/.-_ 만 허용.</div>
+          <div className="nc-row nc-patient">
+            <label className="nc-field">환자 이름<input value={d.patientName ?? ''} maxLength={40} onChange={(e) => setD((x) => ({ ...x, patientName: e.target.value }))} aria-label="Patient name" autoComplete="off" /></label>
+            <label className="nc-field">환자 ID<input value={d.patientId ?? ''} maxLength={24} onChange={(e) => setD((x) => ({ ...x, patientId: e.target.value }))} aria-label="Patient ID" autoComplete="off" /></label>
+          </div>
+          <div className="muted small">환자 정보는 이 기기에만 저장되고 외부로 전송되지 않습니다(파일로 내보낼 때만 파일에 포함).</div>
           <div className="nc-row">
             <label className="nc-field">Source model<input value={d.sourceModel} onChange={(e) => setD((x) => ({ ...x, sourceModel: e.target.value }))} /></label>
             <label className="nc-field">Strength (U)<input type="text" inputMode="decimal" autoComplete="off" placeholder="0.497" title={`${STRENGTH_RANGE_U.min}–${STRENGTH_RANGE_U.max.toFixed(2)} U`} value={d.strength} aria-invalid={!strengthOk} className={strengthOk ? '' : 'bad'} onChange={(e) => setD((x) => ({ ...x, strength: e.target.value }))} aria-label="Source strength (U)" /></label>
@@ -172,7 +177,7 @@ export function NewCaseScreen({ current, onCreate, onCancel }: { current: CaseSt
             onCreate(s);
           }}>시작</button></>}>
           <p>현재 케이스 <b>{current.caseCode}</b>의 진행 내용(배치, 이식, 앵커, 감사 기록)은 이 브라우저에서 지워지고 되돌릴 수 없습니다.</p>
-          <p>새 케이스 <b>{d.caseCode.trim()}</b>: pre-plan {pre}개 위치(needle #1–{pre}), Extra {t.totalNeedles - pre}개, 총 {t.totalImplantSeeds} seeds. ① 계획 단계에서 시작합니다.</p>
+          <p>새 케이스 <b>{d.caseCode.trim()}</b>{d.patientName?.trim() || d.patientId?.trim() ? <> · 환자 <b>{d.patientName?.trim()}</b> {d.patientId?.trim() ? `(${d.patientId.trim()})` : ''}</> : null}: pre-plan {pre}개 위치(needle #1–{pre}), Extra {t.totalNeedles - pre}개, 총 {t.totalImplantSeeds} seeds. ① 계획 단계에서 시작합니다.</p>
         </Modal>
       )}
     </div>

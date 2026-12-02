@@ -1,5 +1,5 @@
 // Saved cases on this device (localStorage) + JSON file export/import to move a case to another device.
-// Cases carry only the case code (never a patient identifier). Undo/redo history is not saved.
+// Cases may carry patient name/ID (clinical use); nothing leaves the device except files the user exports. Undo/redo history is not saved.
 import type { CaseState } from './domain/types';
 
 const LIB_KEY = 'ldr-needle-app:library:v1';

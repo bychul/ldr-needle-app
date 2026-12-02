@@ -367,3 +367,7 @@ tr.csv-bad td { color: #ff8a7a; }
 .lib-code { color: var(--cyan); font-size: 1.1rem; }
 .lib-actions { display: flex; gap: 6px; }
 .toast.info { top: 8px; bottom: auto; font-size: .85rem; padding: 6px 12px; max-width: 92vw; }
+.cb-patient { color: #ffe27a; font-weight: 700; }
+.lib-patient { color: #ffe27a; font-weight: 700; }
+.case-bar .cb-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.nc-row.nc-patient { grid-template-columns: 1.4fr 1fr; }
