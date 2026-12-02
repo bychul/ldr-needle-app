@@ -6,8 +6,9 @@ import type { CaseState } from '../domain/types';
 import { Modal } from './Modal';
 import { PlanGrid, type Anchor } from './PlanGrid';
 
+import { nextSeqNo } from '../library';
 const DRAFT_KEY = 'ldr-needle-app:newcase-draft:v1';
-type Draft = { caseCode: string; patientName?: string; patientId?: string; holes: PrePlanHole[]; extras: ExtraOrder[]; qaSeeds: number; sourceModel: string; strength: string; importedFrom?: string };
+type Draft = { caseCode: string; seqNo?: number; patientName?: string; patientId?: string; holes: PrePlanHole[]; extras: ExtraOrder[]; qaSeeds: number; sourceModel: string; strength: string; importedFrom?: string };
 /** Strength typed as text (decimal keypad); accepts 0.497 or 0,497. NaN when not a number. */
 const parseStrength = (t: string) => (/^\s*\d*([.,]\d+)?\s*$/.test(t) && /\d/.test(t) ? Number(t.trim().replace(',', '.')) : NaN);
 const SEEDS = [1, 2, 3, 4, 5];
@@ -33,7 +34,7 @@ function loadDraft(current: CaseState): Draft {
  * upper-left → lower-right and needle # = display #. Extras continue the numbering in the order entered.
  */
 export function NewCaseScreen({ current, onCreate, onCancel }: { current: CaseState; onCreate: (s: CaseState) => void; onCancel: () => void }) {
-  const [d, setD] = useState<Draft>(() => loadDraft(current));
+  const [d, setD] = useState<Draft>(() => ({ ...loadDraft(current), seqNo: nextSeqNo() }));
   const [pop, setPop] = useState<{ hole: string; at: Anchor } | null>(null);
   const [confirm, setConfirm] = useState(false);
   const [csv, setCsv] = useState<{ name: string; r: CsvPlanResult } | null>(null);
@@ -51,7 +52,7 @@ export function NewCaseScreen({ current, onCreate, onCancel }: { current: CaseSt
   const slots = activeSlots(preview).sort((a, b) => a.displayNumber - b.displayNumber);
   const strengthU = parseStrength(d.strength);
   const strengthOk = strengthU >= STRENGTH_RANGE_U.min - 1e-9 && strengthU <= STRENGTH_RANGE_U.max + 1e-9;
-  const input = { caseCode: d.caseCode, patientName: d.patientName, patientId: d.patientId, holes: d.holes, extras: d.extras, qaSeeds: d.qaSeeds, sourceModel: d.sourceModel, sourceStrengthU: strengthU, importedFrom: d.importedFrom };
+  const input = { caseCode: d.caseCode, seqNo: d.seqNo, patientName: d.patientName, patientId: d.patientId, holes: d.holes, extras: d.extras, qaSeeds: d.qaSeeds, sourceModel: d.sourceModel, sourceStrengthU: strengthU, importedFrom: d.importedFrom };
   const errs = validateNewCase(input);
   const t = totals(preview);
   const byCount = SEEDS.map((k) => ({ k, n: d.holes.filter((h) => h.seedCount === k).length })).filter((x) => x.n);
@@ -97,6 +98,7 @@ export function NewCaseScreen({ current, onCreate, onCancel }: { current: CaseSt
           </label>
           <div className="muted small">영문/숫자/.-_ 만 허용.</div>
           <div className="nc-row nc-patient">
+            <label className="nc-field">시술 순번<input type="number" inputMode="numeric" min={1} max={9999} value={d.seqNo ?? ''} onChange={(e) => setD((x) => ({ ...x, seqNo: Math.max(0, Math.min(9999, Math.trunc(Number(e.target.value)) || 0)) || undefined }))} aria-label="Case sequence number" /></label>
             <label className="nc-field">환자 이름<input value={d.patientName ?? ''} maxLength={40} onChange={(e) => setD((x) => ({ ...x, patientName: e.target.value }))} aria-label="Patient name" autoComplete="off" /></label>
             <label className="nc-field">환자 ID<input value={d.patientId ?? ''} maxLength={24} onChange={(e) => setD((x) => ({ ...x, patientId: e.target.value }))} aria-label="Patient ID" autoComplete="off" /></label>
           </div>
@@ -176,8 +178,8 @@ export function NewCaseScreen({ current, onCreate, onCancel }: { current: CaseSt
             try { localStorage.removeItem(DRAFT_KEY); } catch { /* ignore */ }
             onCreate(s);
           }}>시작</button></>}>
-          <p>현재 케이스 <b>{current.caseCode}</b>의 진행 내용(배치, 이식, 앵커, 감사 기록)은 이 브라우저에서 지워지고 되돌릴 수 없습니다.</p>
-          <p>새 케이스 <b>{d.caseCode.trim()}</b>{d.patientName?.trim() || d.patientId?.trim() ? <> · 환자 <b>{d.patientName?.trim()}</b> {d.patientId?.trim() ? `(${d.patientId.trim()})` : ''}</> : null}: pre-plan {pre}개 위치(needle #1–{pre}), Extra {t.totalNeedles - pre}개, 총 {t.totalImplantSeeds} seeds. ① 계획 단계에서 시작합니다.</p>
+          <p>현재 케이스 <b>{current.caseCode}</b>는 저장 목록(📂)에 저장된 뒤 닫힙니다.</p>
+          <p>새 케이스 {d.seqNo ? <b>#{String(d.seqNo).padStart(4, '0')} </b> : null}<b>{d.caseCode.trim()}</b>{d.patientName?.trim() || d.patientId?.trim() ? <> · 환자 <b>{d.patientName?.trim()}</b> {d.patientId?.trim() ? `(${d.patientId.trim()})` : ''}</> : null}: pre-plan {pre}개 위치(needle #1–{pre}), Extra {t.totalNeedles - pre}개, 총 {t.totalImplantSeeds} seeds. ① 계획 단계에서 시작합니다.</p>
         </Modal>
       )}
     </div>

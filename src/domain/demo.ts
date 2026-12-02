@@ -84,6 +84,7 @@ export type NewCaseInput = {
   caseCode: string;
   patientName?: string;
   patientId?: string;
+  seqNo?: number;
   holes: PrePlanHole[];
   extras?: ExtraOrder[];
   sourceModel?: string;
@@ -148,6 +149,7 @@ export function buildCase(input: NewCaseInput): CaseState {
   return {
     schema: 1,
     caseCode: input.caseCode.trim(),
+    ...(input.seqNo ? { seqNo: input.seqNo } : {}),
     ...(input.patientName?.trim() || input.patientId?.trim() ? { patient: { name: input.patientName?.trim() ?? '', id: input.patientId?.trim() ?? '' } } : {}),
     operator: input.operator ?? (input.demo ? 'Demo Operator' : ''),
     sourceModel: model,

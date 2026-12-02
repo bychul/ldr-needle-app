@@ -370,10 +370,15 @@ tr.csv-bad td { color: #ff8a7a; }
 .cb-patient { color: #ffe27a; font-weight: 700; }
 .lib-patient { color: #ffe27a; font-weight: 700; }
 .case-bar .cb-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-.nc-row.nc-patient { grid-template-columns: 1.4fr 1fr; }
+.nc-row.nc-patient { grid-template-columns: 0.7fr 1.4fr 1fr; }
 
 .lib-stage { display: inline-block; font-size: 12px; font-weight: 700; padding: 1px 7px; border-radius: 9px; border: 1px solid; vertical-align: 1px; }
 .lib-stage.preplan { color: var(--yellow); border-color: var(--yellow); }
 .lib-stage.pre { color: var(--cyan); border-color: var(--cyan); }
 .lib-stage.post { color: var(--implant); border-color: var(--implant); }
 .lib-help p { margin: 0 0 4px; }
+.cb-seq { color: var(--muted); font-weight: 700; }
+.cb-folder { font-size: 13px; padding: 3px 8px; margin-right: 6px; border-color: var(--amber); color: var(--amber); white-space: nowrap; }
+.lib-folder { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; background: var(--panel); }
+.lib-folder .ok { color: var(--green); }
+.lib-folder .warn { color: var(--amber); }
