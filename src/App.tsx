@@ -204,8 +204,8 @@ export default function App() {
           : <button onClick={() => switchPhase('PLANNING')}>← 계획<span className="tb-lbl"> 수정</span></button>}
         <span className="tb-spacer" />
         <span className={`tb-chip ${t.reconciles ? 'c-ok' : 'c-bad'}`} title="Implant seed totals">{t.reconciles ? `✓ ${t.totalImplantSeeds}` : '✗ totals'}</span>
-        <button onClick={() => run(undo(state), 'Undone (logged)')} disabled={!state.undoStack.length} title={state.undoStack.at(-1)?.action} aria-label="Undo">↶<span className="tb-lbl"> Undo</span></button>
-        <button onClick={() => run(redo(state), 'Redone (logged)')} disabled={!state.redoStack?.length} title={state.redoStack?.at(-1)?.action} aria-label="Redo">↷<span className="tb-lbl"> Redo</span></button>
+        <button onClick={() => (run(undo(state)), setToast(undefined))} disabled={!state.undoStack.length} title={state.undoStack.at(-1)?.action} aria-label="Undo">↶<span className="tb-lbl"> Undo</span></button>
+        <button onClick={() => (run(redo(state)), setToast(undefined))} disabled={!state.redoStack?.length} title={state.redoStack?.at(-1)?.action} aria-label="Redo">↷<span className="tb-lbl"> Redo</span></button>
         </>)}
       </div>
 
@@ -285,7 +285,7 @@ export default function App() {
       </main>
 
 
-      {toast && <div className="toast" role="status">{toast} {state.undoStack.length > 0 && <button onClick={() => { run(undo(state), 'Undone (logged)'); }}>Undo</button>} {!!state.redoStack?.length && <button onClick={() => { run(redo(state), 'Redone (logged)'); }}>Redo</button>}</div>}
+      {toast && <div className="toast" role="status">{toast} {state.undoStack.length > 0 && <button onClick={() => { (run(undo(state)), setToast(undefined)); }}>Undo</button>} {!!state.redoStack?.length && <button onClick={() => { (run(redo(state)), setToast(undefined)); }}>Redo</button>}</div>}
       {dlg && <Dialogs key={JSON.stringify(dlg)} dlg={dlg} state={state} close={() => setDlg(null)} run={run} onDone={() => setMode('idle')} />}
     </div>
   );
