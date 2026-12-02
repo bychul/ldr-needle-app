@@ -355,3 +355,15 @@ tr.csv-bad td { color: #ff8a7a; }
 .case-bar .kebab-menu { text-align: left; }
 
 .toast.warn { top: 8px; bottom: auto; font-size: .85rem; padding: 6px 12px; background: #2a2208; border-color: var(--amber); color: #ffe27a; max-width: 92vw; }
+/* Case library */
+.library { padding: 12px; display: flex; flex-direction: column; gap: 10px; max-width: 900px; }
+.lib-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.lib-head h3 { margin: 0; }
+.lib-msg { background: #12202b; border: 1px solid var(--cyan); border-radius: 8px; padding: 6px 10px; }
+.lib-list { display: flex; flex-direction: column; gap: 6px; }
+.lib-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
+.lib-row.cur { border-color: var(--cyan); }
+.lib-main { flex: 1; min-width: 180px; }
+.lib-code { color: var(--cyan); font-size: 1.1rem; }
+.lib-actions { display: flex; gap: 6px; }
+.toast.info { top: 8px; bottom: auto; font-size: .85rem; padding: 6px 12px; max-width: 92vw; }

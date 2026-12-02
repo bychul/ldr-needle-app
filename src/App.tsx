@@ -8,6 +8,8 @@ import type { CaseState, DomainError, NeedleStatus, PhysicalNeedle, PlanSlot, Re
 import { download } from './download';
 import { useCaseStore } from './store';
 import { Modal } from './ui/Modal';
+import { caseDate, saveCase } from './library';
+import { CaseLibrary } from './ui/CaseLibrary';
 import { PlanGrid, type Anchor, type DropTarget } from './ui/PlanGrid';
 import { NewCaseScreen } from './ui/NewCaseScreen';
 
@@ -17,7 +19,7 @@ const A = { allowSeedChange: true };
 // The single-file preview runs inside a sandboxed viewer where downloads and print are blocked.
 const EMBED = import.meta.env.MODE === 'single';
 
-type Tab = 'grid' | 'inventory' | 'review' | 'implant' | 'audit' | 'newcase';
+type Tab = 'grid' | 'inventory' | 'review' | 'implant' | 'audit' | 'newcase' | 'library';
 type Dlg =
   | { kind: 'error'; error: DomainError }
   | { kind: 'confirmAssign'; slotId: string; needleId: string }
@@ -78,8 +80,10 @@ export default function App() {
   };
 
   // Pop-up messages and change blinking removed (user 2026-12-02); only warnings show (small, top). Undo/Redo in the toolbar.
-  const flash = (msg: string, isWarning = false) => {
-    if (!isWarning) return;
+  const [toastKind, setToastKind] = useState<'warn' | 'info'>('warn');
+  const flash = (msg: string, kind: false | 'warn' | 'info' = false) => {
+    if (!kind) return;
+    setToastKind(kind);
     setToast(msg);
     window.clearTimeout(toastTimer.current);
     toastTimer.current = window.setTimeout(() => setToast(undefined), 5000);
@@ -99,7 +103,7 @@ export default function App() {
     if (!r.ok) setDlg({ kind: 'error', error: r.error });
     else {
       const warn = seedNote(state, r.state);
-      if (warn) flash(warn, true); else setToast(undefined);
+      if (warn) flash(warn, 'warn'); else setToast(undefined);
     }
     return r.ok;
   };
@@ -188,7 +192,9 @@ export default function App() {
                   {([['grid', 'Plan Grid'], ['inventory', 'Case & Inventory'], ['implant', 'Implant Log / Export'], ['audit', `Audit log (${state.audit.length})`]] as [Tab, string][]).map(([k, label]) => (
                     <button key={k} role="menuitem" className={tab === k ? 'on' : ''} onClick={() => { setTab(k); setMenuOpen(false); }}>{label}</button>
                   ))}
-                  <button role="menuitem" className={`km-new ${tab === 'newcase' ? 'on' : ''}`} onClick={() => { setTab('newcase'); setMenuOpen(false); }}>＋ 새 케이스 등록</button>
+                  <button role="menuitem" onClick={() => { setMenuOpen(false); flash(saveCase(state) ? `💾 케이스 ${state.caseCode} 저장됨 (이 기기)` : '⚠ 저장 공간이 부족해 저장하지 못했습니다.', 'info'); }}>💾 케이스 저장</button>
+                <button role="menuitem" className={tab === 'library' ? 'on' : ''} onClick={() => { setTab('library'); setMenuOpen(false); }}>📂 케이스 불러오기 / 파일</button>
+                <button role="menuitem" className={`km-new ${tab === 'newcase' ? 'on' : ''}`} onClick={() => { setTab('newcase'); setMenuOpen(false); }}>＋ 새 케이스 등록</button>
                 </div>
               </>
             )}
@@ -272,7 +278,7 @@ export default function App() {
           </div>
         )}
         {tab === 'inventory' && <InventoryScreen state={state} onNeedle={(id) => setDlg({ kind: 'needle', needleId: id })} onNewCase={() => setTab('newcase')} persisted={persisted} />}
-        {tab === 'newcase' && <NewCaseScreen current={state} onCancel={() => setTab('grid')} onCreate={(s) => { apply({ ok: true, state: s }); setSelectedId(undefined); setPop(null); setMode('idle'); setTab('grid'); flash(`새 케이스 ${s.caseCode} 시작`); }} />}
+        {tab === 'newcase' && <NewCaseScreen current={state} onCancel={() => setTab('grid')} onCreate={(s) => { saveCase(state); apply({ ok: true, state: s }); setSelectedId(undefined); setPop(null); setMode('idle'); setTab('grid'); flash(`새 케이스 ${s.caseCode} 시작`); }} />}
         {tab === 'review' && (
           <ReviewScreen
             state={state}
@@ -287,22 +293,18 @@ export default function App() {
         )}
         {tab === 'implant' && <ImplantLog state={state} onText={(title, text) => setDlg({ kind: 'text', title, text })} />}
         {tab === 'audit' && <AuditScreen state={state} />}
+        {tab === 'library' && <CaseLibrary current={state} onClose={() => setTab('grid')}
+          onLoad={(s) => { saveCase(state); apply({ ok: true, state: s }); setSelectedId(undefined); setPop(null); setTopUp(null); setMode('idle'); setTab('grid'); flash(`📂 케이스 ${s.caseCode} 불러옴`, 'info'); }} />}
       </main>
 
 
-      {toast && <div className="toast warn" role="status" onClick={() => setToast(undefined)}>{toast}</div>}
+      {toast && <div className={`toast ${toastKind}`} role="status" onClick={() => setToast(undefined)}>{toast}</div>}
       {dlg && <Dialogs key={JSON.stringify(dlg)} dlg={dlg} state={state} close={() => setDlg(null)} run={run} onDone={() => setMode('idle')} />}
     </div>
   );
 }
 
 /** Case date = when the case was registered (first audit event), local date. */
-function caseDate(s: CaseState): string {
-  const at = s.audit[0]?.at ?? s.planVersions[0]?.createdAt;
-  const d = at ? new Date(at) : undefined;
-  if (!d || Number.isNaN(d.getTime())) return '';
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
 
 /** Touch: the click that follows the opening tap would land on whatever control appears under the finger
  * (e.g. the anchor checkbox). Menus ignore input for a short moment after opening. */
