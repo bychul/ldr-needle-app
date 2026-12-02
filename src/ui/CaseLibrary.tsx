@@ -1,9 +1,9 @@
 import { useRef, useState } from 'react';
 import type { CaseState } from '../domain/types';
-import { STAGES, caseDate, caseFileName, caseKey, deleteSaved, exportJson, fileStage, listSaved, parseCaseFile, saveCase, savedKey, stageLabel, stageOf, type SavedCase } from '../library';
+import { STAGES, caseDate, caseFileName, caseKey, deleteSaved, exportJson, fileStage, listSaved, parseCaseFile, saveCase, savedKey, stageLabel, stageOf, type SaveStage, type SavedCase } from '../library';
 import { download } from '../download';
 import { Modal } from './Modal';
-import { caseFolderName, shareOrDownload, type FolderState } from '../folder';
+import { caseFolderName, shareOrDownload, type FolderState, type SyncResult } from '../folder';
 
 const progress = (s: CaseState) => {
   const act = s.slots.filter((x) => x.planVersionId === s.activeVersionId);
@@ -24,11 +24,13 @@ function grouped(): SavedCase[] {
 export const hasPatient = (s: CaseState) => !!(s.patient && (s.patient.name || s.patient.id));
 
 /** ⋮ → 케이스 불러오기: cases saved on this device, plus file import/export to move a case between devices. */
-type FolderProps = { folder: FolderState; onChooseFolder: () => Promise<boolean>; onReconnect: () => Promise<boolean>; onForgetFolder: () => Promise<void>; onWriteAll: () => Promise<boolean> };
+type Sync = () => Promise<SyncResult | false>;
+type FolderProps = { folder: FolderState; onChooseFolder: Sync; onReconnect: Sync; onForgetFolder: () => Promise<void>; onWriteAll: Sync };
 export function CaseLibrary({ current, onLoad, onClose, folder, onChooseFolder, onReconnect, onForgetFolder, onWriteAll }: { current: CaseState; onLoad: (s: CaseState) => void; onClose: () => void } & FolderProps) {
   const [items, setItems] = useState<SavedCase[]>(grouped);
   const [confirmDel, setConfirmDel] = useState<SavedCase>();
   const [msg, setMsg] = useState<string>();
+  const [openOffer, setOpenOffer] = useState<SavedCase>(); // just-imported case: offer to open it
   const [confirmExp, setConfirmExp] = useState<SavedCase>();
   const [confirmLoad, setConfirmLoad] = useState<SavedCase>();
   // Copies of the same case at a later stage than the one being opened: editing the opened copy overwrites them.
@@ -42,14 +44,29 @@ export function CaseLibrary({ current, onLoad, onClose, folder, onChooseFolder, 
   const curKey = matches.includes(savedKey(current)) || !matches.length ? savedKey(current) : matches[0];
   const refresh = () => setItems(grouped());
 
-  const importFile = async (f: File) => {
-    const text = await f.text();
-    const r = parseCaseFile(text);
-    if (typeof r === 'string') { setMsg(`⚠ ${r}`); return; }
-    const st = fileStage(text, r);
-    if (!saveCase(r, new Date(), st)) { setMsg('⚠ 기기 저장 공간이 부족해 저장하지 못했습니다.'); return; }
+  // Several files at once (e.g. a case's Pre-plan, 시술전 and 시술완료). Then offer to open the latest copy.
+  const importFiles = async (fs: File[]) => {
+    const ok: { s: CaseState; st: SaveStage }[] = [];
+    const bad: string[] = [];
+    for (const f of fs) {
+      const text = await f.text().catch(() => '');
+      const r = parseCaseFile(text);
+      if (typeof r === 'string') { bad.push(`${f.name}: ${r}`); continue; }
+      const st = fileStage(text, r);
+      if (!saveCase(r, new Date(), st)) { bad.push(`${f.name}: 기기 저장 공간이 부족합니다.`); continue; }
+      ok.push({ s: r, st });
+    }
+    const list = grouped();
+    setItems(list);
+    const last = ok.length ? ok.reduce((a, b) => (STAGES.indexOf(b.st) > STAGES.indexOf(a.st) ? b : a)) : undefined;
+    const offer = last && ok.every((x) => caseKey(x.s) === caseKey(last.s)) ? list.find((c) => c.key === savedKey(last.s, last.st)) : undefined;
+    setOpenOffer(offer);
+    setMsg([ok.length ? `가져옴: ${ok.map((x) => `${x.s.caseCode} ${stageLabel(x.st)}`).join(', ')}` : '', ...bad.map((b) => `⚠ ${b}`)].filter(Boolean).join(' · ') + (ok.length && !offer ? ' — 목록에서 불러오기를 누르면 열립니다.' : ''));
+  };
+  const syncMsg = (r: SyncResult | false, what: string) => {
+    if (r === false) return;
     refresh();
-    setMsg(`케이스 ${r.caseCode} (${stageLabel(st)})를 목록에 추가했습니다. 불러오기를 누르면 열립니다.`);
+    setMsg(`${what}: 폴더에서 ${r.imported}개 가져옴 · 폴더에 ${r.written}개 씀`);
   };
 
   return (
@@ -58,8 +75,8 @@ export function CaseLibrary({ current, onLoad, onClose, folder, onChooseFolder, 
         <h3>이 기기에 저장된 케이스</h3>
         <span className="tb-spacer" />
         <button onClick={() => { if (saveCase(current)) { refresh(); setMsg(`${current.caseCode} ${stageLabel(stageOf(current))} 저장본을 이 기기에 저장했습니다.`); } else setMsg('⚠ 저장 공간이 부족합니다.'); }}>💾 지금 상태 저장 ({stageLabel(stageOf(current))})</button>
-        <button onClick={() => fileRef.current?.click()}>📥 파일에서 가져오기</button>
-        <input ref={fileRef} type="file" accept=".json,application/json" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void importFile(f); }} />
+        <button onClick={() => fileRef.current?.click()}>📥 저장본 파일 가져오기</button>
+        <input ref={fileRef} type="file" accept=".json,application/json" multiple hidden onChange={(e) => { const fs = [...(e.target.files ?? [])]; e.target.value = ''; if (fs.length) void importFiles(fs); }} aria-label="Case files" />
       </div>
       <div className="lib-folder">
         {!folder.supported ? (
@@ -67,20 +84,20 @@ export function CaseLibrary({ current, onLoad, onClose, folder, onChooseFolder, 
         ) : !folder.set ? (
           <>
             <span>📁 저장 폴더 <span className="muted">지정 안 됨</span></span>
-            <button className="primary" onClick={() => void onChooseFolder().then((ok) => ok && (refresh(), setMsg('저장 폴더를 지정하고 저장된 케이스를 모두 써 넣었습니다.')))}>폴더 지정</button>
+            <button className="primary" onClick={() => void onChooseFolder().then((r) => syncMsg(r, '폴더 지정'))}>폴더 지정</button>
           </>
         ) : (
           <>
             <span>📁 저장 폴더 <b>{folder.name || '(지정됨)'}</b> {folder.connected ? <span className="ok">· 자동 저장 중</span> : <span className="warn">· 연결 끊김</span>}</span>
-            {!folder.connected && <button className="primary" onClick={() => void onReconnect().then((ok) => ok && setMsg('폴더를 다시 연결하고 저장본을 모두 써 넣었습니다.'))}>다시 연결</button>}
-            {folder.connected && <button onClick={() => void onWriteAll().then((ok) => setMsg(ok ? '저장된 케이스를 모두 폴더에 써 넣었습니다.' : '⚠ 폴더에 저장하지 못했습니다.'))}>지금 모두 쓰기</button>}
-            <button onClick={() => void onChooseFolder().then((ok) => ok && setMsg('저장 폴더를 바꾸고 저장된 케이스를 모두 써 넣었습니다.'))}>폴더 변경</button>
+            {!folder.connected && <button className="primary" onClick={() => void onReconnect().then((r) => syncMsg(r, '다시 연결'))}>다시 연결</button>}
+            {folder.connected && <button onClick={() => void onWriteAll().then((r) => (r === false ? setMsg('⚠ 폴더를 읽거나 쓰지 못했습니다.') : syncMsg(r, '폴더와 맞춤')))}>🔄 폴더와 맞추기</button>}
+            <button onClick={() => void onChooseFolder().then((r) => syncMsg(r, '폴더 변경'))}>폴더 변경</button>
             <button onClick={() => void onForgetFolder().then(() => setMsg('폴더 저장을 껐습니다. 폴더 안의 파일은 그대로 있습니다.'))}>끄기</button>
           </>
         )}
         {folder.error && <span className="warn small">⚠ {folder.error}</span>}
       </div>
-      {msg && <div className="lib-msg" role="status">{msg}</div>}
+      {msg && <div className="lib-msg" role="status">{msg}{openOffer && <> <button className="primary" disabled={openOffer.key === curKey} onClick={() => { setOpenOffer(undefined); load(openOffer); }}>{openOffer.caseCode} {stageLabel(openOffer.stage)} 열기</button></>}</div>}
       {items.length === 0 ? <div className="muted">저장된 케이스가 없습니다.</div> : (
         <div className="lib-list">
           {items.map((c) => (
@@ -100,8 +117,9 @@ export function CaseLibrary({ current, onLoad, onClose, folder, onChooseFolder, 
       )}
       <div className="muted small lib-help">
         <p>작업 중인 케이스는 자동으로 이 기기에 저장됩니다. 케이스마다 세 저장본이 따로 남습니다. <b>Pre-plan</b>은 케이스를 등록한 때의 상태(VariSeed pre-plan, OR 조정 전)로 고정되고, <b>시술전</b>은 첫 니들을 이식하기 전의 마지막 상태(최종 플랜), <b>시술완료</b>는 이식을 시작한 뒤의 최신 상태입니다.</p>
-        <p>📁 저장 폴더를 지정하면 저장본이 바뀔 때마다 그 폴더 안 <code>{caseFolderName(current)}</code> 같은 순번 폴더에 파일로도 자동 저장됩니다(파일·폴더 이름에는 순번과 케이스 코드만 씀). 앱을 다시 열면 "📁 폴더 연결"을 한 번 눌러야 할 수 있습니다.</p>
-        <p>💾 저장은 이 기기 목록에만 저장하고 파일을 만들지 않습니다. 파일이 필요하면 📤 내보내기를 누르세요(다른 기기에서는 📥 파일에서 가져오기). 내보낸 파일에는 환자 이름·ID가 들어가니 보관·전달에 주의하세요. Undo 기록은 저장되지 않습니다.</p>
+        <p>📁 저장 폴더를 지정하면 저장본이 바뀔 때마다 그 폴더 안 <code>{caseFolderName(current)}</code> 같은 순번 폴더에 파일로도 자동 저장됩니다(파일·폴더 이름에는 순번과 케이스 코드만 씀). 앱을 다시 열면 "📁 폴더 연결"을 한 번 눌러야 할 수 있습니다. 연결하거나 🔄 폴더와 맞추기를 누르면 폴더에만 있는(또는 더 새) 저장본은 이 목록으로 가져오므로, 새 태블릿에서도 같은 폴더를 지정하면 이어서 진행할 수 있습니다.</p>
+        <p><b>이어서 진행·점검</b>: 📥 저장본 파일 가져오기로 Pre-plan·시술전·시술완료 JSON 파일을 한 번에 여러 개 고를 수 있습니다. 가져온 뒤 열기를 누르면 그 단계 상태(계획·최종 플랜·이식 기록)로 열려 그대로 이어서 진행합니다.</p>
+        <p>💾 저장은 이 기기 목록에만 저장하고 파일을 만들지 않습니다. 파일이 필요하면 📤 내보내기를 누르세요(다른 기기에서는 📥 저장본 파일 가져오기). 내보낸 파일에는 환자 이름·ID가 들어가니 보관·전달에 주의하세요. Undo 기록은 저장되지 않습니다.</p>
       </div>
       <div><button onClick={onClose}>◀ 그리드로</button></div>
       {confirmExp && (

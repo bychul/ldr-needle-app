@@ -49,7 +49,7 @@ function loadDraft(current: CaseState): Draft {
  * Register a new OR case from the pre-plan: tap template positions and choose seed counts; display numbers are assigned
  * upper-left → lower-right and needle # = display #. Extras continue the numbering in the order entered.
  */
-export function NewCaseScreen({ current, onCreate, onCancel }: { current: CaseState; onCreate: (s: CaseState) => void; onCancel: () => void }) {
+export function NewCaseScreen({ current, onCreate, onCancel, onOpenSaved }: { current: CaseState; onCreate: (s: CaseState) => void; onCancel: () => void; onOpenSaved?: () => void }) {
   const [d, setD] = useState<Draft>(() => ({ ...loadDraft(current), seqNo: nextSeqNo() }));
   const [pop, setPop] = useState<{ hole: string; at: Anchor } | null>(null);
   const [confirm, setConfirm] = useState(false);
@@ -133,6 +133,7 @@ export function NewCaseScreen({ current, onCreate, onCancel }: { current: CaseSt
           <div className="row-flex">
             <button className="primary" onClick={() => fileRef.current?.click()}>📄 VariSeed 파일 불러오기</button>
             <input ref={fileRef} type="file" accept=".txt,.csv,text/plain,text/csv" hidden onChange={(e) => readCsv(e.target.files?.[0])} aria-label="VariSeed plan file" />
+            {onOpenSaved && <button onClick={onOpenSaved}>📂 저장본(JSON) 열기</button>}
             <button className="danger" disabled={!pre} onClick={() => setD((x) => ({ ...x, holes: [], importedFrom: undefined }))}>위치 모두 지우기</button>
           </div>
         </div>

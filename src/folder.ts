@@ -3,11 +3,14 @@
 // (Chrome/Edge desktop, Chrome on Android); not on iPad/Safari, where export uses the share sheet instead.
 import { useCallback, useEffect, useState } from 'react';
 import type { CaseState } from './domain/types';
-import { caseFileName, exportJson, listSaved, type SaveStage } from './library';
+import { caseFileName, exportJson, fileStage, listSaved, parseCaseFile, saveCase, savedKey, type SaveStage } from './library';
 
 type Perm = 'granted' | 'denied' | 'prompt';
+type FileEntry = { kind: 'file'; name: string; getFile(): Promise<File> };
 type DirHandle = {
+  kind?: 'directory';
   name: string;
+  values?(): AsyncIterable<DirHandle | FileEntry>;
   getDirectoryHandle(name: string, o?: { create?: boolean }): Promise<DirHandle>;
   getFileHandle(name: string, o?: { create?: boolean }): Promise<{ createWritable(): Promise<{ write(d: string): Promise<void>; close(): Promise<void> }> }>;
   queryPermission?(o: { mode: 'readwrite' }): Promise<Perm>;
@@ -54,6 +57,53 @@ async function writeOne(root: DirHandle, s: CaseState, stage: SaveStage) {
   await w.close();
 }
 
+/** Every case file in the folder's case subfolders (0003_CODE/*.json). Unreadable files are skipped. */
+async function readFolder(root: DirHandle): Promise<{ state: CaseState; stage: SaveStage; at: string }[]> {
+  const out: { state: CaseState; stage: SaveStage; at: string }[] = [];
+  if (!root.values) return out;
+  for await (const d of root.values()) {
+    if (d.kind !== 'directory' || !d.values) continue;
+    for await (const f of d.values()) {
+      if (f.kind !== 'file' || !/\.json$/i.test(f.name)) continue;
+      try {
+        const text = await (f as FileEntry).getFile().then((x) => x.text());
+        const s = parseCaseFile(text);
+        if (typeof s === 'string') continue;
+        const at = (JSON.parse(text) as { exportedAt?: string }).exportedAt ?? '';
+        out.push({ state: s, stage: fileStage(text, s), at });
+      } catch { /* not a case file */ }
+    }
+  }
+  return out;
+}
+
+export type SyncResult = { imported: number; written: number };
+
+/**
+ * Two-way sync between the device list and the folder: a copy only in the folder, or newer there, is taken into the
+ * list (e.g. a new tablet or cleared browser); every list copy that is missing or older in the folder is written.
+ */
+async function syncFolder(root: DirHandle): Promise<SyncResult> {
+  const files = await readFolder(root);
+  const lib = new Map(listSaved().map((c) => [c.key, c]));
+  const inFolder = new Map<string, string>();
+  let imported = 0, written = 0;
+  for (const f of files) {
+    const key = savedKey(f.state, f.stage);
+    const mine = lib.get(key);
+    const same = mine && JSON.stringify(mine.state) === JSON.stringify(f.state);
+    if (!same && (!mine || f.at > mine.savedAt)) {
+      if (saveCase(f.state, f.at ? new Date(f.at) : new Date(), f.stage)) imported++;
+      inFolder.set(key, '\uffff'); // now equal: nothing to write back
+    } else if (!inFolder.has(key) || f.at > inFolder.get(key)!) inFolder.set(key, same ? '\uffff' : f.at);
+  }
+  for (const c of listSaved()) {
+    const at = inFolder.get(c.key);
+    if (at === undefined || c.savedAt > at) { await writeOne(root, c.state, c.stage); written++; }
+  }
+  return { imported, written };
+}
+
 export type FolderState = { supported: boolean; set: boolean; name?: string; connected: boolean; error?: string };
 
 /** Folder status + actions for the UI. `write` is a no-op unless a folder is connected. */
@@ -71,9 +121,7 @@ export function useCaseFolder() {
     });
   }, []);
 
-  const writeAll = useCallback(async (h: DirHandle) => {
-    for (const c of listSaved()) await writeOne(h, c.state, c.stage);
-  }, []);
+  const writeAll = useCallback((h: DirHandle) => syncFolder(h), []);
 
   const fail = (e: unknown) => setSt((x) => ({ ...x, connected: false, error: e instanceof Error ? e.message : String(e) }));
 
@@ -84,8 +132,7 @@ export function useCaseFolder() {
       await storeHandle(h);
       setRoot(h);
       setSt({ supported: true, set: true, name: h.name, connected: true });
-      await writeAll(h);
-      return true;
+      return await writeAll(h);
     } catch (e) {
       if (e instanceof DOMException && e.name === 'AbortError') return false; // user cancelled
       fail(e);
@@ -100,8 +147,7 @@ export function useCaseFolder() {
       const p = root.requestPermission ? await root.requestPermission({ mode: 'readwrite' }) : 'granted';
       if (p !== 'granted') return false;
       setSt((x) => ({ ...x, connected: true, error: undefined }));
-      await writeAll(root);
-      return true;
+      return await writeAll(root);
     } catch (e) {
       fail(e);
       return false;
@@ -126,7 +172,7 @@ export function useCaseFolder() {
     [root, st.connected],
   );
 
-  return { folder: st, choose, reconnect, forget, write, writeAllNow: () => (root && st.connected ? writeAll(root).then(() => true, (e) => (fail(e), false)) : Promise.resolve(false)) };
+  return { folder: st, choose, reconnect, forget, write, writeAllNow: (): Promise<SyncResult | false> => (root && st.connected ? writeAll(root).catch((e) => (fail(e), false as const)) : Promise.resolve(false as const)) };
 }
 
 /** Export without a folder: share sheet where available (iPad → "파일에 저장"), else a normal download. */

@@ -44,7 +44,8 @@ export default function App() {
   const writeRef = useRef(write);
   writeRef.current = write;
   // Every copy written to the library is also written to the chosen folder (when one is connected).
-  const save = (s: typeof state) => { const w = autoSave(s); if (w && w.length) void writeRef.current(s, w); };
+  // The built-in demo case is not auto-saved (keeps the clinical list and folder clean); 💾 still saves it.
+  const save = (s: typeof state) => { if (s.audit[0]?.reason?.startsWith('Synthetic demo')) return; const w = autoSave(s); if (w && w.length) void writeRef.current(s, w); };
   // 시술 순번 changed: carry it to every saved copy of the case (folder name), then rewrite the folder once typing settles.
   const seqNo = state.seqNo;
   useEffect(() => {
@@ -309,7 +310,7 @@ export default function App() {
           </div>
         )}
         {tab === 'inventory' && <InventoryScreen state={state} onNeedle={(id) => setDlg({ kind: 'needle', needleId: id })} onNewCase={() => setTab('newcase')} persisted={persisted} />}
-        {tab === 'newcase' && <NewCaseScreen current={state} onCancel={() => setTab('grid')} onCreate={(s) => { saveCase(state); noteSeqNo(s.seqNo); apply({ ok: true, state: s }); setSelectedId(undefined); setPop(null); setMode('idle'); setTab('grid'); flash(`새 케이스 ${s.caseCode} 시작`); }} />}
+        {tab === 'newcase' && <NewCaseScreen current={state} onCancel={() => setTab('grid')} onOpenSaved={() => setTab('library')} onCreate={(s) => { saveCase(state); noteSeqNo(s.seqNo); apply({ ok: true, state: s }); setSelectedId(undefined); setPop(null); setMode('idle'); setTab('grid'); flash(`새 케이스 ${s.caseCode} 시작`); }} />}
         {tab === 'review' && (
           <ReviewScreen
             state={state}

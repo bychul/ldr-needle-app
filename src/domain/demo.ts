@@ -170,7 +170,7 @@ export function buildCase(input: NewCaseInput): CaseState {
         planVersionId: version.id,
         before: null,
         after: { caseCode: input.caseCode.trim(), needles: Object.keys(needles).length, implantSeeds, qaSeeds: qa, slots: slots.length, prePlan: slots.map((x) => ({ n: x.displayNumber, hole: x.hole, seeds: x.seedCount })), importedFrom: input.importedFrom ?? null, extras, preallocated: preallocate },
-        reason: input.demo ? 'Synthetic demo data — not a patient' : input.importedFrom ? `New case imported from VariSeed CSV ${input.importedFrom}` : 'New case registered from pre-plan',
+        reason: input.demo ? 'Synthetic demo data — not a patient' : input.importedFrom ? `New case imported from VariSeed file ${input.importedFrom}` : 'New case registered from pre-plan',
       },
     ],
     phase: 'PLANNING',
