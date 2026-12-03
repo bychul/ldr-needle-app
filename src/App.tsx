@@ -9,6 +9,7 @@ import { download } from './download';
 import { useCaseStore } from './store';
 import { Modal } from './ui/Modal';
 import { useCaseFolder } from './folder';
+import { auditText } from './auditText';
 import { autoSave, caseDate, caseKey, isInLibrary, saveCase, stageLabel, stageOf } from './library';
 import { CaseLibrary } from './ui/CaseLibrary';
 import { PlanGrid, type Anchor, type DropTarget } from './ui/PlanGrid';
@@ -888,13 +889,16 @@ function AuditScreen({ state }: { state: CaseState }) {
   return (
     <div className="screen">
       <h2>Audit log</h2>
-      <p className="muted small">Append-only. Undo adds a new UNDO event; nothing is deleted.</p>
+      <p className="muted small">케이스 등록(pre-plan) 이후 모든 변경을 시간 역순으로 기록합니다. 지우지 않고 추가만 하며, Undo도 UNDO 기록으로 남습니다. Before/After는 화면번호 · 니들번호 · seed 수 · 홀 위치로 요약해 보여 주고, 원본 기록(JSON)은 저장본·내보낸 파일에 그대로 있으며 각 줄의 <b>원본</b>을 누르면 볼 수 있습니다.</p>
       <table className="tbl audit">
-        <thead><tr><th>Time</th><th>Actor</th><th>Action</th><th>Plan</th><th>Before</th><th>After</th><th>Reason</th></tr></thead>
+        <thead><tr><th>시간</th><th>작업</th><th>Before</th><th>After</th><th>사유 · 작업자</th></tr></thead>
         <tbody>{[...state.audit].reverse().map((e) => (
           <tr key={e.id} className={`ac-${e.action}`}>
-            <td>{new Date(e.at).toLocaleTimeString()}</td><td>{e.actor}</td><td><b>{e.action}</b></td><td>{versions[e.planVersionId]}</td>
-            <td><code>{short(e.before)}</code></td><td><code>{short(e.after)}</code></td><td>{e.reason}</td>
+            <td>{new Date(e.at).toLocaleTimeString()}</td><td><b>{e.action}</b></td>
+            <td>{auditText(e.action, e.before)}</td><td>{auditText(e.action, e.after)}</td>
+            <td>{e.reason}{e.reason ? ' · ' : ''}<span className="muted">{e.actor}</span>
+              <details className="audit-raw"><summary>원본</summary><code>{JSON.stringify({ plan: versions[e.planVersionId], before: e.before, after: e.after })}</code></details>
+            </td>
           </tr>
         ))}</tbody>
       </table>
@@ -902,7 +906,3 @@ function AuditScreen({ state }: { state: CaseState }) {
   );
 }
 
-const short = (x: unknown) => {
-  const s = JSON.stringify(x);
-  return s && s.length > 140 ? s.slice(0, 140) + '…' : s;
-};

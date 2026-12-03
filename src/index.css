@@ -388,3 +388,6 @@ tr.csv-bad td { color: #ff8a7a; }
 .stepper button { min-width: 40px; height: 40px; font-size: 20px; font-weight: 700; padding: 0; }
 .stepper output { min-width: 2em; text-align: center; font-size: 18px; font-weight: 700; color: var(--text); }
 .tbl.edit td { vertical-align: middle; }
+
+.audit-raw summary { cursor: pointer; color: var(--muted); font-size: .75rem; }
+.audit-raw code { display: block; margin-top: 4px; white-space: pre-wrap; }
