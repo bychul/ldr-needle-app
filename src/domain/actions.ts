@@ -281,9 +281,9 @@ export const trayOf = (id: string) => (Number.isFinite(Number(id)) ? Math.floor(
 export type ReorderItem = { slotId: string; dn: number; hole: string; seeds: number; from: string; to: string };
 
 /**
- * Tray-order proposal (user 2026-12-03): within each seed count (and loading), the implant order (display numbers)
- * takes the lowest-numbered needles first, so the scrub nurse empties tray 1 before tray 2. Uses the needles already
- * assigned plus spare AVAILABLE needles of the same kind; implanted slots are left alone. Display numbers never change.
+ * Tray-order proposal (user 2026-12-03): within each seed count (and loading) the plan uses the lowest-numbered
+ * needles, so the scrub nurse empties tray 1 before tray 2. Uses the needles already assigned plus spare AVAILABLE
+ * needles of the same kind, with the fewest changes; implanted slots are left alone. Display numbers never change.
  */
 export function proposeTrayOrder(s: CaseState): ReorderItem[] {
   const slots = activeSlots(s).filter((x) => !x.implanted && x.assignedPhysicalId).sort((a, b) => a.displayNumber - b.displayNumber);
@@ -299,10 +299,18 @@ export function proposeTrayOrder(s: CaseState): ReorderItem[] {
   for (const [k, g] of groups) {
     const pool = new Set(g.map((x) => x.assignedPhysicalId!));
     for (const n of Object.values(s.needles)) if (n.status === 'AVAILABLE' && kind(n) === k && Number.isFinite(Number(n.id))) pool.add(n.id);
-    const ids = [...pool].sort((a, b) => Number(a) - Number(b)).slice(0, g.length);
-    g.forEach((x, i) => {
-      if (x.assignedPhysicalId !== ids[i] && !checkCompatibility(s.needles[ids[i]], x)) out.push({ slotId: x.id, dn: x.displayNumber, hole: x.hole, seeds: x.seedCount, from: x.assignedPhysicalId!, to: ids[i] });
-    });
+    // Fewest changes: keep every needle already among the lowest numbers; only a higher one that can move to a lower
+    // tray is exchanged, the freed lower numbers going to them in display order.
+    const target = new Set([...pool].sort((a, b) => Number(a) - Number(b)).slice(0, g.length));
+    const missing = [...target].filter((id) => !g.some((x) => x.assignedPhysicalId === id)).sort((a, b) => Number(a) - Number(b));
+    for (const x of g) {
+      if (target.has(x.assignedPhysicalId!)) continue;
+      const to = missing[0];
+      // Only a move to a lower tray is worth a change (#15 → #9 is the same tray 1).
+      if (!to || (trayOf(to) ?? 0) >= (trayOf(x.assignedPhysicalId!) ?? 0) || checkCompatibility(s.needles[to], x)) continue;
+      missing.shift();
+      out.push({ slotId: x.id, dn: x.displayNumber, hole: x.hole, seeds: x.seedCount, from: x.assignedPhysicalId!, to });
+    }
   }
   return out.sort((a, b) => a.seeds - b.seeds || a.dn - b.dn);
 }

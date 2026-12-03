@@ -37,7 +37,7 @@ export function ConfirmFlow({ state, onCancel, onConfirm }: {
       <button onClick={() => onConfirm([])}>아니요, 바로 시술</button>
       <button className="primary" onClick={() => setStep('list')}>제안 보기 ({items.length})</button>
     </>}>
-      <p>같은 시드 수끼리 시술 순서(화면번호)대로 <b>첫째 판(#1-15)</b>부터 쓰도록 니들 번호를 바꿉니다. 화면번호와 위치는 그대로이고, 이미 이식된 니들은 바꾸지 않습니다.</p>
+      <p>같은 시드 수끼리 번호가 낮은 판(<b>첫째 판 #1-15</b>)의 니들을 먼저 쓰도록, 뒤 판의 니들만 앞 판에 남는 니들로 바꿉니다(같은 판 안에서는 바꾸지 않음, 바꾸는 개수 최소). 화면번호와 위치는 그대로이고, 이미 이식된 니들은 바꾸지 않습니다.</p>
       <p className="muted">{items.length}개 위치의 니들 번호가 바뀝니다 ({seeds.map((k) => `${k} seed ${items.filter((x) => x.seeds === k).length}개`).join(', ')}).</p>
     </Modal>
   );

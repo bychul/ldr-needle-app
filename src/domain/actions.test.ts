@@ -686,7 +686,7 @@ describe('tray-order rearrangement (user 2026-12-03)', () => {
     const { proposeTrayOrder } = await import('./actions');
     expect(proposeTrayOrder(demo({ preallocate: true }))).toEqual([]);
   });
-  it('after a swap and a replace with an extra, proposes lowest numbers first in display order; apply + undo', async () => {
+  it('after a swap and a replace with an extra, proposes only the needle outside the lowest numbers; apply + undo', async () => {
     const { proposeTrayOrder, applyNeedleOrder } = await import('./actions');
     let s = demo({ preallocate: true });
     // 2-seed slots 4 and 5 swapped → #5 at slot 4, #4 at slot 5
@@ -694,9 +694,9 @@ describe('tray-order rearrangement (user 2026-12-03)', () => {
     // slot 6 (2 seeds) gets extra #25 → #6 back in stock
     s = ok(replaceNeedle(s, slotNo(s, 6).id, '25'));
     const p = proposeTrayOrder(s);
-    expect(p.map((x) => `${x.dn}:${x.from}>${x.to}`)).toEqual(['4:5>4', '5:4>5', '6:25>6']);
+    expect(p.map((x) => `${x.dn}:${x.from}>${x.to}`)).toEqual(['6:25>6']); // the swap of #4/#5 stays (both tray 1)
     const r = ok(applyNeedleOrder(s, p));
-    expect([4, 5, 6].map((n) => slotNo(r, n).assignedPhysicalId)).toEqual(['4', '5', '6']);
+    expect([4, 5, 6].map((n) => slotNo(r, n).assignedPhysicalId)).toEqual(['5', '4', '6']);
     expect(r.needles['25'].status).toBe('AVAILABLE');
     expect(r.needles['6'].status).toBe('RESERVED');
     expect(proposeTrayOrder(r)).toEqual([]);
@@ -713,5 +713,19 @@ describe('tray-order rearrangement (user 2026-12-03)', () => {
     s = ok(markImplantedQuick(s, slotNo(s, 4).id));
     s = ok(setPhase(s, 'PLANNING'));
     expect(proposeTrayOrder(s).some((x) => x.dn === 4)).toBe(false);
+  });
+});
+
+describe('tray-order: only tray-lowering changes', () => {
+  it('does not swap within the same tray', async () => {
+    const { proposeTrayOrder } = await import('./actions');
+    let s = demo({ preallocate: true });
+    // 1-seed slot 1 (#1) replaced by extra #22 (tray 2); position 2 removed (frees #2)
+    s = ok(replaceNeedle(s, slotNo(s, 1).id, '22'));
+    s = ok(removePosition(s, slotNo(s, 2).id)); // frees #2 (1 seed, tray 1)
+    const p = proposeTrayOrder(s).filter((x) => x.seeds === 1);
+    expect(p.every((x) => (Number(x.from) - 1) / 15 >= 1 && Number(x.to) <= 15)).toBe(true);
+    // #22 (tray 2) → #1, and the highest pre-plan 1-seed #21 (tray 2) → freed #2; tray-1 needles stay
+    expect(p.map((x) => `${x.from}>${x.to}`).sort()).toEqual(['21>2', '22>1']);
   });
 });
