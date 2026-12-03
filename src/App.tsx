@@ -15,6 +15,8 @@ import { autoSave, caseDate, caseKey, isInLibrary, saveCase, stageLabel, stageOf
 import { CaseLibrary } from './ui/CaseLibrary';
 import { PlanGrid, type Anchor, type DropTarget } from './ui/PlanGrid';
 import { NewCaseScreen } from './ui/NewCaseScreen';
+import { ConfirmFlow } from './ui/ConfirmFlow';
+import { applyNeedleOrder, proposeTrayOrder, type ReorderItem } from './domain/actions';
 
 /** OR adaptive edits: the operator may load a needle with a different seed count (slot count follows, flagged + audited). */
 const A = { allowSeedChange: true };
@@ -84,8 +86,18 @@ export default function App() {
   const callOutSlotId = (nextAnchor ? queue.find((x) => x.hole === nextAnchor.hole && !x.implanted) : undefined)?.id
     ?? (slots.find((x) => x.id === selectedId && !x.implanted) ?? firstPending)?.id;
 
-  const switchPhase = (p: 'PLANNING' | 'IMPLANT') => {
-    const r = setPhase(state, p);
+  const [confirming, setConfirming] = useState(false);
+  // 확정 → 시술: anchor check + tray-order offer first (ConfirmFlow); an incomplete plan goes straight to the refusal.
+  const startConfirm = () => (activeSlots(state).some((x) => !x.assignedPhysicalId) || ((state.anchors ?? []).length && !proposeTrayOrder(state).length) ? switchPhase('IMPLANT') : setConfirming(true));
+  const confirmWith = (items: ReorderItem[]) => {
+    setConfirming(false);
+    if (!items.length) return switchPhase('IMPLANT');
+    const r = applyNeedleOrder(state, items);
+    if (!r.ok) return void run(r);
+    switchPhase('IMPLANT', r.state);
+  };
+  const switchPhase = (p: 'PLANNING' | 'IMPLANT', base: CaseState = state) => {
+    const r = setPhase(base, p);
     if (run(r, p === 'IMPLANT' ? 'Final plan confirmed — implant call-out' : 'Back to planning')) {
       setPop(null);
       setMode('idle');
@@ -237,7 +249,7 @@ export default function App() {
           <span className={phase === 'IMPLANT' ? 'on' : ''}>② 시술</span>
         </div>
         {phase === 'PLANNING'
-          ? <button className="primary" onClick={() => switchPhase('IMPLANT')}><span className="tb-lbl">최종 플랜 </span>확정 → 시술</button>
+          ? <button className="primary" onClick={startConfirm}><span className="tb-lbl">최종 플랜 </span>확정 → 시술</button>
           : <button onClick={() => switchPhase('PLANNING')}>← 계획<span className="tb-lbl"> 수정</span></button>}
         <span className="tb-spacer" />
         <span className={`tb-chip ${t.reconciles ? 'c-ok' : 'c-bad'}`} title="Implant seed totals">{t.reconciles ? `✓ ${t.totalImplantSeeds}` : '✗ totals'}</span>
@@ -326,6 +338,7 @@ export default function App() {
 
 
       {toast && <div className={`toast ${toastKind}`} role="status" onClick={() => setToast(undefined)}>{toast}</div>}
+      {confirming && <ConfirmFlow state={state} onCancel={() => setConfirming(false)} onConfirm={confirmWith} />}
       {dlg && <Dialogs key={JSON.stringify(dlg)} dlg={dlg} state={state} close={() => setDlg(null)} run={run} onDone={() => setMode('idle')} />}
     </div>
   );

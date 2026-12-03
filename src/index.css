@@ -414,3 +414,13 @@ tr.csv-bad td { color: #ff8a7a; }
 .slot.rp-after { animation: rp-out 3s ease-in-out infinite; }
 .slot.rp-before { animation: rp-in 3s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .slot.rp-after, .slot.rp-before { animation-duration: 6s; } }
+
+/* 확정 → 시술: tray-order rearrangement list */
+.ro-group h3 { margin: 12px 0 4px; font-size: .9rem; color: var(--muted); }
+.ro-row { display: flex; align-items: center; gap: 10px; padding: 8px 10px; min-height: 44px; border: 1px solid var(--line, #333); border-radius: 10px; margin: 4px 0; cursor: pointer; }
+.ro-row.on { border-color: #2e7d32; background: rgba(46, 125, 50, .12); }
+.ro-row input { width: 22px; height: 22px; flex: none; }
+.ro-pos { flex: 1; }
+.ro-chg { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ro-chg s { opacity: .6; }
+.ro-tray { margin-left: 3px; font-size: .7rem; padding: 1px 4px; border-radius: 4px; background: rgba(255, 255, 255, .1); color: var(--muted); }

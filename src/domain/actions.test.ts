@@ -680,3 +680,38 @@ describe('seed top-up after the adaptive plan', () => {
     expect(movePosition(s, added.id, 'd3.0').ok).toBe(false); // #2 not implanted yet
   });
 });
+
+describe('tray-order rearrangement (user 2026-12-03)', () => {
+  it('is empty for an untouched pre-plan (needle # = display #)', async () => {
+    const { proposeTrayOrder } = await import('./actions');
+    expect(proposeTrayOrder(demo({ preallocate: true }))).toEqual([]);
+  });
+  it('after a swap and a replace with an extra, proposes lowest numbers first in display order; apply + undo', async () => {
+    const { proposeTrayOrder, applyNeedleOrder } = await import('./actions');
+    let s = demo({ preallocate: true });
+    // 2-seed slots 4 and 5 swapped → #5 at slot 4, #4 at slot 5
+    s = ok(swapAllocations(s, slotNo(s, 4).id, slotNo(s, 5).id));
+    // slot 6 (2 seeds) gets extra #25 → #6 back in stock
+    s = ok(replaceNeedle(s, slotNo(s, 6).id, '25'));
+    const p = proposeTrayOrder(s);
+    expect(p.map((x) => `${x.dn}:${x.from}>${x.to}`)).toEqual(['4:5>4', '5:4>5', '6:25>6']);
+    const r = ok(applyNeedleOrder(s, p));
+    expect([4, 5, 6].map((n) => slotNo(r, n).assignedPhysicalId)).toEqual(['4', '5', '6']);
+    expect(r.needles['25'].status).toBe('AVAILABLE');
+    expect(r.needles['6'].status).toBe('RESERVED');
+    expect(proposeTrayOrder(r)).toEqual([]);
+    expect(r.audit.at(-1)!.action).toBe('REORDER_NEEDLES');
+    const u = ok(undo(r));
+    expect(slotNo(u, 6).assignedPhysicalId).toBe('25');
+    expect(u.needles['6'].status).toBe('AVAILABLE');
+  });
+  it('leaves implanted slots alone', async () => {
+    const { proposeTrayOrder } = await import('./actions');
+    let s = demo({ preallocate: true });
+    s = ok(swapAllocations(s, slotNo(s, 4).id, slotNo(s, 5).id));
+    s = ok(setPhase(s, 'IMPLANT'));
+    s = ok(markImplantedQuick(s, slotNo(s, 4).id));
+    s = ok(setPhase(s, 'PLANNING'));
+    expect(proposeTrayOrder(s).some((x) => x.dn === 4)).toBe(false);
+  });
+});

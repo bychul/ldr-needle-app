@@ -275,6 +275,61 @@ export function swapAllocations(s: CaseState, slotAId: string, slotBId: string, 
   };
 }
 
+/** Needles come in trays of 15 (#1-15, #16-30, …). */
+export const TRAY_SIZE = 15;
+export const trayOf = (id: string) => (Number.isFinite(Number(id)) ? Math.floor((Number(id) - 1) / TRAY_SIZE) + 1 : undefined);
+export type ReorderItem = { slotId: string; dn: number; hole: string; seeds: number; from: string; to: string };
+
+/**
+ * Tray-order proposal (user 2026-12-03): within each seed count (and loading), the implant order (display numbers)
+ * takes the lowest-numbered needles first, so the scrub nurse empties tray 1 before tray 2. Uses the needles already
+ * assigned plus spare AVAILABLE needles of the same kind; implanted slots are left alone. Display numbers never change.
+ */
+export function proposeTrayOrder(s: CaseState): ReorderItem[] {
+  const slots = activeSlots(s).filter((x) => !x.implanted && x.assignedPhysicalId).sort((a, b) => a.displayNumber - b.displayNumber);
+  const kind = (n: PhysicalNeedle) => `${n.seedCount}|${n.spacingMm.join(',')}|${n.sourceModel}`;
+  const groups = new Map<string, PlanSlot[]>();
+  for (const x of slots) {
+    const n = s.needles[x.assignedPhysicalId!];
+    if (!n || !Number.isFinite(Number(n.id))) continue;
+    const k = kind(n);
+    groups.set(k, [...(groups.get(k) ?? []), x]);
+  }
+  const out: ReorderItem[] = [];
+  for (const [k, g] of groups) {
+    const pool = new Set(g.map((x) => x.assignedPhysicalId!));
+    for (const n of Object.values(s.needles)) if (n.status === 'AVAILABLE' && kind(n) === k && Number.isFinite(Number(n.id))) pool.add(n.id);
+    const ids = [...pool].sort((a, b) => Number(a) - Number(b)).slice(0, g.length);
+    g.forEach((x, i) => {
+      if (x.assignedPhysicalId !== ids[i] && !checkCompatibility(s.needles[ids[i]], x)) out.push({ slotId: x.id, dn: x.displayNumber, hole: x.hole, seeds: x.seedCount, from: x.assignedPhysicalId!, to: ids[i] });
+    });
+  }
+  return out.sort((a, b) => a.seeds - b.seeds || a.dn - b.dn);
+}
+
+/** Apply a tray-order proposal as one undoable change (needles freed by it go back to AVAILABLE). */
+export function applyNeedleOrder(s: CaseState, items: ReorderItem[], reason = 'Tray order (#1-15 first)'): Result {
+  const lock = editable(s);
+  if (lock) return { ok: false, error: lock };
+  if (!items.length) return fail('INVALID_INPUT', 'Nothing to rearrange');
+  const next = clone(s);
+  const freed = new Set<string>(), taken = new Set<string>();
+  for (const it of items) {
+    const slot = next.slots.find((x) => x.id === it.slotId && x.planVersionId === s.activeVersionId);
+    const n = next.needles[it.to];
+    if (!slot || slot.implanted || slot.assignedPhysicalId !== it.from || !n || n.status === 'IMPLANTED' || checkCompatibility(n, slot)) return fail('INVALID_INPUT', `Slot ${it.dn}: the plan changed — make the proposal again`);
+    slot.assignedPhysicalId = it.to;
+    freed.add(it.from); taken.add(it.to);
+  }
+  const ids = activeSlots(next).map((x) => x.assignedPhysicalId).filter(Boolean);
+  if (new Set(ids).size !== ids.length) return fail('NEEDLE_ALREADY_ASSIGNED', 'Rearrangement would give one needle to two positions');
+  for (const id of taken) if (next.needles[id].status !== 'IMPLANTED') next.needles[id].status = 'RESERVED';
+  for (const id of freed) if (!taken.has(id)) next.needles[id].status = 'AVAILABLE';
+  const before: Record<string, unknown> = {}, after: Record<string, unknown> = {};
+  for (const it of items) { before[it.dn] = { needle: it.from, seeds: it.seeds }; after[it.dn] = { needle: it.to, seeds: it.seeds }; }
+  return { ok: true, state: commitUndoable(s, next, 'REORDER_NEEDLES', before, after, reason) };
+}
+
 /**
  * Renumber the active plan's display numbers upper-left → lower-right (VariSeed order) after a position is
  * added or removed. Physical needle numbers never change. Returns the changes for the audit trail.

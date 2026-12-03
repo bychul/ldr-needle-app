@@ -60,7 +60,7 @@ function derive(prev: PlanSnap, e: AuditEvent, before: Map<string, PlanSnap>, af
   const act = e.action;
   if (act === 'UNDO') return before.get(String(b.undoneEventId)) ?? undefined;
   if (act === 'REDO') return after.get(String(b.redoneEventId)) ?? undefined;
-  if (act === 'SWAP' || act === 'MOVE') {
+  if (act === 'SWAP' || act === 'MOVE' || act === 'REORDER_NEEDLES') {
     for (const [dn, v] of Object.entries(a)) {
       const slot = byDn(Number(dn));
       const o = obj(v);
