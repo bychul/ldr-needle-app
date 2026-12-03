@@ -22,14 +22,18 @@ export function snapOf(s: CaseState): PlanSnap {
 function snapFor(e: AuditEvent): PlanSnap | undefined {
   if (e.snap) return e.snap;
   if (e.action.startsWith('CASE_CREATED')) {
-    const pre = (e.after as { prePlan?: { n: number; hole: string; seeds: number }[] } | null)?.prePlan;
-    if (pre) return { p: 'P', a: [], s: pre.map((x) => [x.n, x.hole, null, x.seeds, 0]) };
+    const after = e.after as { prePlan?: { n: number; hole: string; seeds: number }[]; preallocated?: boolean } | null;
+    const pre = after?.prePlan;
+    // Pre-plan rule: each pre-plan needle carries the pre-plan display number (needle # = display #).
+    if (pre) return { p: 'P', a: [], s: pre.map((x) => [x.n, x.hole, after?.preallocated === false ? null : String(x.n), x.seeds, 0]) };
   }
   return undefined;
 }
 
 export type ReplayFrame = { event: AuditEvent; index: number; snap?: PlanSnap };
-export const replayFrames = (s: CaseState): ReplayFrame[] => s.audit.map((event, index) => ({ event, index, snap: snapFor(event) }));
+export const replayFrames = (s: CaseState): ReplayFrame[] =>
+  // The last event always shows the case as it is now (older records have no snapshots of their own).
+  s.audit.map((event, index) => ({ event, index, snap: snapFor(event) ?? (index === s.audit.length - 1 ? snapOf(s) : undefined) }));
 
 /** A display-only copy of the case at a frame (slots / anchors / phase replaced). */
 export function stateAt(base: CaseState, snap: PlanSnap): CaseState {

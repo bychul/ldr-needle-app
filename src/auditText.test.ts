@@ -25,3 +25,17 @@ describe('readable audit summaries', () => {
     console.log(lines.join('\n'));
   });
 });
+
+describe('replay of records made before snapshots', () => {
+  it('shows needle numbers on the rebuilt pre-plan and the current state on the last step', async () => {
+    const { replayFrames } = await import('./domain/replay');
+    let s = buildDemoCase();
+    s = ok(setPhase(s, 'IMPLANT'));
+    s = ok(markImplantedQuick(s, activeSlots(s).sort((a, b) => a.displayNumber - b.displayNumber)[0].id));
+    const old = { ...s, audit: s.audit.map(({ snap: _snap, ...e }) => e) }; // as stored by older builds
+    const f = replayFrames(old);
+    expect(f[0].snap!.s.every((x) => x[2] === String(x[0]))).toBe(true);
+    expect(f[1].snap).toBeUndefined();
+    expect(f[2].snap!.s.filter((x) => x[4] === 1)).toHaveLength(1);
+  });
+});
