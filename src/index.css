@@ -19,6 +19,9 @@
 html, body, #root { margin: 0; height: 100%; background: var(--bg); color: var(--text); }
 /* The whole app stays at screen size: no browser pinch or double-tap zoom (the plan grid has its own zoom). */
 html, body { touch-action: pan-x pan-y; overscroll-behavior: none; -webkit-text-size-adjust: 100%; }
+/* No long-press callout, text selection or tap flash on the app itself (typing fields keep them). */
+body { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+input, textarea, select, [contenteditable], .audit-raw pre { -webkit-touch-callout: default; -webkit-user-select: text; user-select: text; }
 button {
   font: inherit; color: var(--text); background: var(--panel2); border: 1px solid var(--line);
   border-radius: 10px; min-height: 44px; padding: 8px 14px; cursor: pointer; touch-action: manipulation;

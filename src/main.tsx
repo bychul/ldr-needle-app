@@ -12,6 +12,8 @@ createRoot(document.getElementById('root')!).render(
 // Offline support when served as a standalone PWA (skipped inside embedded previews).
 // iPad Safari ignores user-scalable=no; block its page pinch too (the plan grid zooms with its own handlers).
 for (const ev of ['gesturestart', 'gesturechange']) document.addEventListener(ev, (e) => e.preventDefault(), { passive: false });
+// No browser long-press menu (새로고침/공유/인쇄/번역…) inside the app, except in typing fields.
+document.addEventListener('contextmenu', (e) => { if (!(e.target instanceof Element && e.target.closest('input, textarea, [contenteditable]'))) e.preventDefault(); });
 // Desktop: no page zoom with Ctrl + wheel either.
 window.addEventListener('wheel', (e) => { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
 
