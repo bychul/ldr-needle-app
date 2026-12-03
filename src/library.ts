@@ -82,35 +82,10 @@ export function autoSave(s: CaseState): SaveStage[] | false {
   return saveCase(s) ? [...wrote, stageOf(s)] : false;
 }
 
-/** Next 시술 순번 on this device: one more than any saved case (or the last number handed out). */
-const SEQ_KEY = 'ldr-needle-app:lastSeq';
-export function nextSeqNo(): number {
-  let last = 0;
-  try { last = Number(localStorage.getItem(SEQ_KEY)) || 0; } catch { /* ignore */ }
-  return Math.max(last, ...listSaved().map((c) => c.state.seqNo ?? 0)) + 1;
-}
-export function noteSeqNo(n?: number) {
-  if (!n) return;
-  try { if (n > (Number(localStorage.getItem(SEQ_KEY)) || 0)) localStorage.setItem(SEQ_KEY, String(n)); } catch { /* ignore */ }
-}
-
-/** "0003_OR-2026-001_2026-12-02_preplan.json" — sequence + case code, never the patient name. */
-export const caseFileName = (s: CaseState, stage: SaveStage) =>
-  `${s.seqNo ? `${String(s.seqNo).padStart(4, '0')}_` : ''}${s.caseCode}_${caseDate(s) || 'nodate'}_${stage}.json`;
+/** "AMC-0071_2026-12-02_preplan.json" — case code (which carries the case number), never the patient name. */
+export const caseFileName = (s: CaseState, stage: SaveStage) => `${s.caseCode}_${caseDate(s) || 'nodate'}_${stage}.json`;
 
 export const isInLibrary = (s: CaseState) => listSaved().some((c) => caseKey(c.state) === caseKey(s));
-
-/** Put a changed 시술 순번 on every saved copy of the case. Returns true when any copy changed. */
-export function setCaseSeq(s: CaseState, seqNo: number | undefined): boolean {
-  const all = listSaved();
-  let changed = false;
-  const next = all.map((c) => {
-    if (caseKey(c.state) !== caseKey(s) || c.state.seqNo === seqNo) return c;
-    changed = true;
-    return { ...c, state: { ...c.state, seqNo } };
-  });
-  return changed && write(next);
-}
 
 export function deleteSaved(key: string): boolean {
   return write(listSaved().filter((c) => c.key !== key));

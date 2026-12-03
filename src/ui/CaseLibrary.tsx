@@ -103,7 +103,7 @@ export function CaseLibrary({ current, onLoad, onClose, folder, onChooseFolder, 
           {items.map((c) => (
             <div key={c.key} className={`lib-row ${c.key === curKey ? 'cur' : ''}`}>
               <div className="lib-main">
-                <span className={`lib-stage ${c.stage}`}>{stageLabel(c.stage)}</span> {c.state.seqNo ? <span className="muted">#{String(c.state.seqNo).padStart(4, '0')} </span> : null}<b className="lib-code">{c.caseCode}</b>{c.state.patient && (c.state.patient.name || c.state.patient.id) ? <span className="lib-patient"> {c.state.patient.name}{c.state.patient.id ? ` (${c.state.patient.id})` : ''}</span> : null} <span className="muted">{caseDate(c.state)}</span>
+                <span className={`lib-stage ${c.stage}`}>{stageLabel(c.stage)}</span> <b className="lib-code">{c.caseCode}</b>{c.state.patient && (c.state.patient.name || c.state.patient.id) ? <span className="lib-patient"> {c.state.patient.name}{c.state.patient.id ? ` (${c.state.patient.id})` : ''}</span> : null} <span className="muted">{caseDate(c.state)}</span>
                 <div className="muted small">{progress(c.state)} · 저장 {when(c.savedAt)}{c.key === curKey ? ' · 현재 열린 케이스' : ''}</div>
               </div>
               <div className="lib-actions">
@@ -117,7 +117,7 @@ export function CaseLibrary({ current, onLoad, onClose, folder, onChooseFolder, 
       )}
       <div className="muted small lib-help">
         <p>작업 중인 케이스는 자동으로 이 기기에 저장됩니다. 케이스마다 세 저장본이 따로 남습니다. <b>Pre-plan</b>은 케이스를 등록한 때의 상태(VariSeed pre-plan, OR 조정 전)로 고정되고, <b>시술전</b>은 첫 니들을 이식하기 전의 마지막 상태(최종 플랜), <b>시술완료</b>는 이식을 시작한 뒤의 최신 상태입니다.</p>
-        <p>📁 저장 폴더를 지정하면 저장본이 바뀔 때마다 그 폴더 안 <code>{caseFolderName(current)}</code> 같은 순번 폴더에 파일로도 자동 저장됩니다(파일·폴더 이름에는 순번과 케이스 코드만 씀). 앱을 다시 열면 "📁 폴더 연결"을 한 번 눌러야 할 수 있습니다. 연결하거나 🔄 폴더와 맞추기를 누르면 폴더에만 있는(또는 더 새) 저장본은 이 목록으로 가져오므로, 새 태블릿에서도 같은 폴더를 지정하면 이어서 진행할 수 있습니다.</p>
+        <p>📁 저장 폴더를 지정하면 저장본이 바뀔 때마다 그 폴더 안 <code>{caseFolderName(current)}</code> 같은 케이스 폴더에 파일로도 자동 저장됩니다(파일·폴더 이름에는 케이스 코드만 씀). 앱을 다시 열면 "📁 폴더 연결"을 한 번 눌러야 할 수 있습니다. 연결하거나 🔄 폴더와 맞추기를 누르면 폴더에만 있는(또는 더 새) 저장본은 이 목록으로 가져오므로, 새 태블릿에서도 같은 폴더를 지정하면 이어서 진행할 수 있습니다.</p>
         <p><b>이어서 진행·점검</b>: 📥 저장본 파일 가져오기로 Pre-plan·시술전·시술완료 JSON 파일을 한 번에 여러 개 고를 수 있습니다. 가져온 뒤 열기를 누르면 그 단계 상태(계획·최종 플랜·이식 기록)로 열려 그대로 이어서 진행합니다.</p>
         <p>💾 저장은 이 기기 목록에만 저장하고 파일을 만들지 않습니다. 파일이 필요하면 📤 내보내기를 누르세요(다른 기기에서는 📥 저장본 파일 가져오기). 내보낸 파일에는 환자 이름·ID가 들어가니 보관·전달에 주의하세요. Undo 기록은 저장되지 않습니다.</p>
       </div>

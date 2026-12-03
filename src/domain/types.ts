@@ -77,7 +77,7 @@ export type Snapshot = Pick<CaseState, 'needles' | 'slots' | 'planVersions' | 'a
 export type CaseState = {
   schema: 1;
   caseCode: string; // short case code (kept separate from patient data)
-  seqNo?: number; // 시술 순번 on this device (folder name 0003_<caseCode>)
+  seqNo?: number; // legacy (builds of 2026-12-02 only); no longer shown or used — the case code carries the number
   patient?: { name: string; id: string }; // clinical use (user 2026-12-02): stays on the device / in exported files only
   operator: string;
   sourceModel: string;

@@ -9,7 +9,7 @@ import { download } from './download';
 import { useCaseStore } from './store';
 import { Modal } from './ui/Modal';
 import { useCaseFolder } from './folder';
-import { autoSave, caseDate, caseKey, isInLibrary, noteSeqNo, saveCase, setCaseSeq, stageLabel, stageOf } from './library';
+import { autoSave, caseDate, caseKey, isInLibrary, saveCase, stageLabel, stageOf } from './library';
 import { CaseLibrary } from './ui/CaseLibrary';
 import { PlanGrid, type Anchor, type DropTarget } from './ui/PlanGrid';
 import { NewCaseScreen } from './ui/NewCaseScreen';
@@ -46,13 +46,6 @@ export default function App() {
   // Every copy written to the library is also written to the chosen folder (when one is connected).
   // The built-in demo case is not auto-saved (keeps the clinical list and folder clean); 💾 still saves it.
   const save = (s: typeof state) => { if (s.audit[0]?.reason?.startsWith('Synthetic demo')) return; const w = autoSave(s); if (w && w.length) void writeRef.current(s, w); };
-  // 시술 순번 changed: carry it to every saved copy of the case (folder name), then rewrite the folder once typing settles.
-  const seqNo = state.seqNo;
-  useEffect(() => {
-    const t = window.setTimeout(() => { if (setCaseSeq(lastState.current, seqNo)) void writeAllNow(); }, 1500);
-    return () => window.clearTimeout(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [seqNo]);
   const lastState = useRef(state);
   const justLoaded = useRef(false); // a saved copy was just opened: don't write it over another copy until it is changed
   useEffect(() => {
@@ -205,7 +198,7 @@ export default function App() {
     <div className="app">
       <div className="case-bar" title="Prototype — not validated for clinical use">
         <span className="cb-side" />
-        <span className="cb-title">{state.seqNo ? <span className="cb-seq">#{String(state.seqNo).padStart(4, '0')} </span> : null}케이스 <b>{state.caseCode}</b>{state.patient && (state.patient.name || state.patient.id) ? <> · <span className="cb-patient">{state.patient.name}{state.patient.id ? ` (${state.patient.id})` : ''}</span></> : null} · {caseDate(state)}</span>
+        <span className="cb-title">케이스 <b>{state.caseCode}</b>{state.patient && (state.patient.name || state.patient.id) ? <> · <span className="cb-patient">{state.patient.name}{state.patient.id ? ` (${state.patient.id})` : ''}</span></> : null} · {caseDate(state)}</span>
         <span className="cb-side cb-right">
           {folder.set && !folder.connected && <button className="cb-folder" onClick={() => void reconnect()} title={`저장 폴더 ${folder.name} 다시 연결`}>📁 폴더 연결</button>}
           <div className="kebab">
@@ -217,7 +210,6 @@ export default function App() {
                   <div className="km-info">Case <b>{state.caseCode}</b> · {version.label}</div>
                   <div className="km-info muted small">Prototype · not validated for clinical use · 버전 {__BUILD_TIME__}</div>
                   <div className="km-info">{counts}</div>
-                  <label className="km-op">시술 순번 <input type="number" inputMode="numeric" min={1} max={9999} value={state.seqNo ?? ''} onChange={(e) => { const n = Math.max(0, Math.min(9999, Math.trunc(Number(e.target.value)) || 0)) || undefined; noteSeqNo(n); apply({ ok: true, state: { ...state, seqNo: n } }); }} /></label>
                   <label className="km-op">환자 이름 <input value={state.patient?.name ?? ''} maxLength={40} autoComplete="off" onChange={(e) => apply({ ok: true, state: { ...state, patient: { name: e.target.value, id: state.patient?.id ?? '' } } })} /></label>
                   <label className="km-op">환자 ID <input value={state.patient?.id ?? ''} maxLength={24} autoComplete="off" onChange={(e) => apply({ ok: true, state: { ...state, patient: { name: state.patient?.name ?? '', id: e.target.value } } })} /></label>
                   <label className="km-op">Operator <input value={state.operator} onChange={(e) => apply({ ok: true, state: { ...state, operator: e.target.value } })} /></label>
@@ -310,7 +302,7 @@ export default function App() {
           </div>
         )}
         {tab === 'inventory' && <InventoryScreen state={state} onNeedle={(id) => setDlg({ kind: 'needle', needleId: id })} onNewCase={() => setTab('newcase')} persisted={persisted} />}
-        {tab === 'newcase' && <NewCaseScreen current={state} onCancel={() => setTab('grid')} onOpenSaved={() => setTab('library')} onCreate={(s) => { saveCase(state); noteSeqNo(s.seqNo); apply({ ok: true, state: s }); setSelectedId(undefined); setPop(null); setMode('idle'); setTab('grid'); flash(`새 케이스 ${s.caseCode} 시작`); }} />}
+        {tab === 'newcase' && <NewCaseScreen current={state} onCancel={() => setTab('grid')} onOpenSaved={() => setTab('library')} onCreate={(s) => { save(state); apply({ ok: true, state: s }); setSelectedId(undefined); setPop(null); setMode('idle'); setTab('grid'); flash(`새 케이스 ${s.caseCode} 시작`); }} />}
         {tab === 'review' && (
           <ReviewScreen
             state={state}
@@ -326,7 +318,7 @@ export default function App() {
         {tab === 'implant' && <ImplantLog state={state} onText={(title, text) => setDlg({ kind: 'text', title, text })} />}
         {tab === 'audit' && <AuditScreen state={state} />}
         {tab === 'library' && <CaseLibrary current={state} onClose={() => setTab('grid')} folder={folder} onChooseFolder={choose} onReconnect={reconnect} onForgetFolder={forget} onWriteAll={writeAllNow}
-          onLoad={(s) => { saveCase(state); justLoaded.current = true; apply({ ok: true, state: s }); setSelectedId(undefined); setPop(null); setTopUp(null); setMode('idle'); setTab('grid'); flash(`📂 케이스 ${s.caseCode} 불러옴`, 'info'); }} />}
+          onLoad={(s) => { save(state); justLoaded.current = true; apply({ ok: true, state: s }); setSelectedId(undefined); setPop(null); setTopUp(null); setMode('idle'); setTab('grid'); flash(`📂 케이스 ${s.caseCode} 불러옴`, 'info'); }} />}
       </main>
 
 

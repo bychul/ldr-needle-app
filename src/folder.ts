@@ -1,5 +1,5 @@
 // Optional on-device folder (File System Access API): the user picks a folder once, and every saved copy of a case is
-// also written there as <순번>_<케이스코드>/<file>.json. Supported where window.showDirectoryPicker exists
+// also written there as <케이스코드>/<file>.json. Supported where window.showDirectoryPicker exists
 // (Chrome/Edge desktop, Chrome on Android); not on iPad/Safari, where export uses the share sheet instead.
 import { useCallback, useEffect, useState } from 'react';
 import type { CaseState } from './domain/types';
@@ -45,9 +45,10 @@ const clearHandle = () => idb('readwrite', (s) => s.delete(KEY));
 
 const perm = async (h: DirHandle): Promise<Perm> => (h.queryPermission ? h.queryPermission({ mode: 'readwrite' }) : 'granted');
 
-export const seqLabel = (s: CaseState) => (s.seqNo ? String(s.seqNo).padStart(4, '0') : '');
+
 /** Folder for one case: "0003_OR-2026-001" (no patient name in folder or file names). */
-export const caseFolderName = (s: CaseState) => [seqLabel(s), s.caseCode].filter(Boolean).join('_');
+// Older builds named folders 0003_<caseCode>; those are still read when syncing (any subfolder is scanned).
+export const caseFolderName = (s: CaseState) => s.caseCode;
 
 async function writeOne(root: DirHandle, s: CaseState, stage: SaveStage) {
   const dir = await root.getDirectoryHandle(caseFolderName(s), { create: true });
