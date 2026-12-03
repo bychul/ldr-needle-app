@@ -317,7 +317,8 @@ tr.csv-bad td { color: #ff8a7a; }
   .case-bar { padding: 2px 8px; font-size: .85rem; }
   .toolbar { flex-wrap: nowrap; gap: 6px; padding: 4px 6px; }
   .toolbar button { padding: 6px 10px; white-space: nowrap; }
-  .toolbar .tb-lbl, .toolbar .ph-steps, .toolbar .tb-chip { display: none; }
+  .toolbar .tb-lbl, .toolbar .ph-steps { display: none; }
+  .toolbar .tb-chip { padding: 3px 7px; font-size: .8rem; white-space: nowrap; }
   .grid-wrap > .legend, .left > .hint-line { display: none; }
   .left { padding: 4px; gap: 4px; }
   .right { padding: 4px; gap: 6px; }
