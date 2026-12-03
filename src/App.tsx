@@ -10,6 +10,7 @@ import { useCaseStore } from './store';
 import { Modal } from './ui/Modal';
 import { useCaseFolder } from './folder';
 import { auditText } from './auditText';
+import { ReplayScreen } from './ui/Replay';
 import { autoSave, caseDate, caseKey, isInLibrary, saveCase, stageLabel, stageOf } from './library';
 import { CaseLibrary } from './ui/CaseLibrary';
 import { PlanGrid, type Anchor, type DropTarget } from './ui/PlanGrid';
@@ -21,7 +22,7 @@ const A = { allowSeedChange: true };
 // The single-file preview runs inside a sandboxed viewer where downloads and print are blocked.
 const EMBED = import.meta.env.MODE === 'single';
 
-type Tab = 'grid' | 'inventory' | 'review' | 'implant' | 'audit' | 'newcase' | 'library';
+type Tab = 'grid' | 'inventory' | 'review' | 'implant' | 'audit' | 'newcase' | 'library' | 'replay';
 type Dlg =
   | { kind: 'error'; error: DomainError }
   | { kind: 'confirmAssign'; slotId: string; needleId: string }
@@ -317,7 +318,8 @@ export default function App() {
           />
         )}
         {tab === 'implant' && <ImplantLog state={state} onText={(title, text) => setDlg({ kind: 'text', title, text })} />}
-        {tab === 'audit' && <AuditScreen state={state} />}
+        {tab === 'audit' && <AuditScreen state={state} onReplay={() => setTab('replay')} />}
+        {tab === 'replay' && <ReplayScreen state={state} onClose={() => setTab('audit')} />}
         {tab === 'library' && <CaseLibrary current={state} onClose={() => setTab('grid')} folder={folder} onChooseFolder={choose} onReconnect={reconnect} onForgetFolder={forget} onWriteAll={writeAllNow}
           onLoad={(s) => { save(state); justLoaded.current = true; apply({ ok: true, state: s }); setSelectedId(undefined); setPop(null); setTopUp(null); setMode('idle'); setTab('grid'); flash(`📂 케이스 ${s.caseCode} 불러옴`, 'info'); }} />}
       </main>
@@ -884,11 +886,11 @@ function ImplantLog({ state, onText }: { state: CaseState; onText: (title: strin
   );
 }
 
-function AuditScreen({ state }: { state: CaseState }) {
+function AuditScreen({ state, onReplay }: { state: CaseState; onReplay: () => void }) {
   const versions = Object.fromEntries(state.planVersions.map((v) => [v.id, v.label]));
   return (
     <div className="screen">
-      <h2>Audit log</h2>
+      <div className="row-flex"><h2>Audit log</h2><span className="tb-spacer" /><button className="primary" onClick={onReplay}>▶ 단계별 재현</button></div>
       <p className="muted small">케이스 등록(pre-plan) 이후 모든 변경을 시간 역순으로 기록합니다. 지우지 않고 추가만 하며, Undo도 UNDO 기록으로 남습니다. Before/After는 화면번호 · 니들번호 · seed 수 · 홀 위치로 요약해 보여 주고, 원본 기록(JSON)은 저장본·내보낸 파일에 그대로 있으며 각 줄의 <b>원본</b>을 누르면 볼 수 있습니다.</p>
       <table className="tbl audit">
         <thead><tr><th>시간</th><th>작업</th><th>Before</th><th>After</th><th>사유 · 작업자</th></tr></thead>

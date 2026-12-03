@@ -1,5 +1,6 @@
 // Pure state transitions. Every function returns a new state (never mutates input)
 // or a DomainError. All safety invariants of Spec §4 are enforced here, not in the UI.
+import { snapOf } from './replay';
 import { ctx } from './ids';
 import { orderForDisplay, PLANE_STEP_MM } from './demo';
 import { parseHole } from './template';
@@ -21,7 +22,7 @@ function snapshot(s: CaseState): Snapshot {
 }
 
 function audit(s: CaseState, action: string, before: unknown, after: unknown, reason?: string): AuditEvent {
-  const ev: AuditEvent = { id: ctx.uuid(), at: ctx.now(), actor: s.operator || 'unknown', action, planVersionId: s.activeVersionId, before, after, reason };
+  const ev: AuditEvent = { id: ctx.uuid(), at: ctx.now(), actor: s.operator || 'unknown', action, planVersionId: s.activeVersionId, before, after, reason, snap: snapOf(s) };
   s.audit.push(ev);
   return ev;
 }

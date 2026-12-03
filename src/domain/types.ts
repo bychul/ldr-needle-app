@@ -1,3 +1,4 @@
+import type { PlanSnap } from './replay';
 // Domain types — based on Dev Spec v1.1 §4 and §6.
 export type NeedleStatus =
   | 'AVAILABLE'
@@ -60,6 +61,7 @@ export type AuditEvent = {
   before: unknown;
   after: unknown;
   reason?: string;
+  snap?: PlanSnap; // active plan right after this event (for step-by-step replay); absent in records made before 2026-12-03
 };
 
 export type QaSeedInventory = {

@@ -1,3 +1,4 @@
+import { snapOf } from './replay';
 import { ctx } from './ids';
 import { parseHole } from './template';
 import type { CaseState, PhysicalNeedle, PlanSlot, PlanVersion } from './types';
@@ -145,7 +146,7 @@ export function buildCase(input: NewCaseInput): CaseState {
   if (preallocate) for (const s of slots) { s.assignedPhysicalId = String(s.displayNumber); needles[s.assignedPhysicalId].status = 'RESERVED'; }
   const implantSeeds = Object.values(needles).reduce((a, n) => a + n.seedCount, 0);
   const qa = input.qaSeeds ?? 5;
-  return {
+  const out: CaseState = {
     schema: 1,
     caseCode: input.caseCode.trim(),
     ...(input.patientName?.trim() || input.patientId?.trim() ? { patient: { name: input.patientName?.trim() ?? '', id: input.patientId?.trim() ?? '' } } : {}),
@@ -175,6 +176,8 @@ export function buildCase(input: NewCaseInput): CaseState {
     undoStack: [],
     redoStack: [],
   };
+  out.audit[0].snap = snapOf(out); // replay starts from the registered pre-plan
+  return out;
 }
 
 /** Demo case: pre-plan v1, every slot pre-allocated with needle # = pre-plan display # (unless preallocate=false). */
