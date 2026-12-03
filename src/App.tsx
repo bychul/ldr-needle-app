@@ -202,7 +202,7 @@ export default function App() {
         <span className="cb-side" />
         <span className="cb-title"><b>{state.caseCode}</b>{state.patient && (state.patient.name || state.patient.id) ? <> · <span className="cb-patient">{state.patient.name}{state.patient.id ? ` (${state.patient.id})` : ''}</span></> : null} · {caseDate(state)}</span>
         <span className="cb-side cb-right">
-          {folder.set && !folder.connected && <button className="cb-folder" onClick={() => void reconnect()} title={`저장 폴더 ${folder.name} 다시 연결`}>📁 폴더 연결</button>}
+          {folder.set && !folder.connected && <button className="cb-folder" data-folder-btn onClick={() => void reconnect()} title={`저장 폴더 ${folder.name} 다시 연결`}>📁 폴더 연결</button>}
           <div className="kebab">
             <button aria-label="More" aria-expanded={menuOpen} onClick={() => setMenuOpen((o) => !o)}>⋮</button>
             {menuOpen && (

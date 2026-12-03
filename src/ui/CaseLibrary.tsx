@@ -84,14 +84,14 @@ export function CaseLibrary({ current, onLoad, onClose, folder, onChooseFolder, 
         ) : !folder.set ? (
           <>
             <span>📁 저장 폴더 <span className="muted">지정 안 됨</span></span>
-            <button className="primary" onClick={() => void onChooseFolder().then((r) => syncMsg(r, '폴더 지정'))}>폴더 지정</button>
+            <button data-folder-btn className="primary" onClick={() => void onChooseFolder().then((r) => syncMsg(r, '폴더 지정'))}>폴더 지정</button>
           </>
         ) : (
           <>
             <span>📁 저장 폴더 <b>{folder.name || '(지정됨)'}</b> {folder.connected ? <span className="ok">· 자동 저장 중</span> : <span className="warn">· 연결 끊김</span>}</span>
-            {!folder.connected && <button className="primary" onClick={() => void onReconnect().then((r) => syncMsg(r, '다시 연결'))}>다시 연결</button>}
+            {!folder.connected && <button data-folder-btn className="primary" onClick={() => void onReconnect().then((r) => syncMsg(r, '다시 연결'))}>다시 연결</button>}
             {folder.connected && <button onClick={() => void onWriteAll().then((r) => (r === false ? setMsg('⚠ 폴더를 읽거나 쓰지 못했습니다.') : syncMsg(r, '폴더와 맞춤')))}>🔄 폴더와 맞추기</button>}
-            <button onClick={() => void onChooseFolder().then((r) => syncMsg(r, '폴더 변경'))}>폴더 변경</button>
+            <button data-folder-btn onClick={() => void onChooseFolder().then((r) => syncMsg(r, '폴더 변경'))}>폴더 변경</button>
             <button onClick={() => void onForgetFolder().then(() => setMsg('폴더 저장을 껐습니다. 폴더 안의 파일은 그대로 있습니다.'))}>끄기</button>
           </>
         )}

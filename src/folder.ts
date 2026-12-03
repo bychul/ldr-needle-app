@@ -1,7 +1,7 @@
 // Optional on-device folder (File System Access API): the user picks a folder once, and every saved copy of a case is
 // also written there as <케이스코드>/<file>.json. Supported where window.showDirectoryPicker exists
 // (Chrome/Edge desktop, Chrome on Android); not on iPad/Safari, where export uses the share sheet instead.
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CaseState } from './domain/types';
 import { caseFileName, exportJson, fileStage, listSaved, parseCaseFile, saveCase, savedKey, type SaveStage } from './library';
 
@@ -142,8 +142,18 @@ export function useCaseFolder() {
   }, [writeAll]);
 
   /** After the app restarts the browser may ask again for permission (one tap); then catch up on all copies. */
+  const pending = useRef<Promise<SyncResult | false>>(undefined);
   const reconnect = useCallback(async () => {
     if (!root) return choose();
+    if (pending.current) return pending.current;
+    const run = reconnectNow();
+    pending.current = run;
+    void run.finally(() => { pending.current = undefined; });
+    return run;
+  }, [root, choose]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  async function reconnectNow(): Promise<SyncResult | false> {
+    if (!root) return false;
     try {
       const p = root.requestPermission ? await root.requestPermission({ mode: 'readwrite' }) : 'granted';
       if (p !== 'granted') return false;
@@ -153,7 +163,38 @@ export function useCaseFolder() {
       fail(e);
       return false;
     }
-  }, [root, choose, writeAll]);
+  }
+
+  // No separate tap: while a folder is set but not connected, the first tap anywhere in the app asks the browser
+  // again (requestPermission needs a tap). Chrome may then offer "방문할 때마다 허용" (Allow on every visit), and an
+  // app installed to the home screen keeps the permission. Tried once per app start, so a refusal never nags.
+  const tried = useRef(false);
+  useEffect(() => {
+    if (!root || !st.set || st.connected || tried.current) return;
+    const onTap = (e: Event) => {
+      if (tried.current) return;
+      tried.current = true;
+      off();
+      // Folder buttons (📁 폴더 연결, 다시 연결, 폴더 지정/변경) do their own call.
+      if (e.target instanceof Element && e.target.closest('[data-folder-btn]')) return;
+      void reconnect();
+    };
+    const off = () => { window.removeEventListener('click', onTap, true); window.removeEventListener('keydown', onTap, true); };
+    window.addEventListener('click', onTap, true);
+    window.addEventListener('keydown', onTap, true);
+    return off;
+  }, [root, st.set, st.connected, reconnect]);
+
+  // Chrome can drop the permission while the app sits in the background; recheck silently when it comes back.
+  useEffect(() => {
+    if (!root) return;
+    const onVis = () => {
+      if (document.visibilityState !== 'visible') return;
+      void perm(root).catch(() => 'prompt' as Perm).then((p) => setSt((x) => (x.connected === (p === 'granted') ? x : { ...x, connected: p === 'granted' })));
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => document.removeEventListener('visibilitychange', onVis);
+  }, [root]);
 
   const forget = useCallback(async () => {
     await clearHandle();
