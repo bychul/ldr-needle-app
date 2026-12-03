@@ -38,13 +38,14 @@ type Props = {
   showAnchors?: boolean; // implant phase: draw anchoring-needle markers (display only; changed from the call-out panel list)
   currentId?: string; // implant phase: the needle waiting for anchoring/implanting — drawn enlarged with a pulsing halo
   readOnly?: boolean; // implant phase: no drag (adding at empty positions stays allowed)
+  compare?: { before: PlanSlot[]; changed: Set<string> }; // replay only: changed holes cross-fade between before and after
   children?: ReactNode; // popover, positioned by the parent with the anchor
 };
 
 type View = { k: number };
 type Drag = { fromId: string; needleId: string; x: number; y: number; target?: DropTarget; valid: boolean };
 
-export function PlanGrid({ state, slots, selectedId, selectedHole, swapFromId, onTapSlot, onTapHole, onDrop, showAnchors, onViewChange, readOnly, currentId, children }: Props) {
+export function PlanGrid({ state, slots, selectedId, selectedHole, swapFromId, onTapSlot, onTapHole, onDrop, showAnchors, onViewChange, readOnly, currentId, compare, children }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   const gRef = useRef<SVGGElement>(null);
@@ -235,6 +236,29 @@ export function PlanGrid({ state, slots, selectedId, selectedHole, swapFromId, o
               );
             }),
           )}
+          {/* Replay: mark changed holes and draw their previous content (fades opposite to the new content) */}
+          {compare && [...compare.changed].map((hole) => {
+            const p = parseHole(hole);
+            return p ? <circle key={`chg-${hole}`} cx={toX(p.x)} cy={toY(p.y)} r={R + 8} className="rp-changed" /> : null;
+          })}
+          {compare?.before.filter((s) => compare.changed.has(s.hole)).map((s, i) => {
+            const p = parseHole(s.hole);
+            if (!p) return null;
+            const x = toX(p.x), y = toY(p.y);
+            const stacked = compare.before.filter((o) => o.hole === s.hole).indexOf(s);
+            const dx = Math.min(stacked, 1) * STACK_DX, dy = Math.min(stacked, 1) * STACK_DY;
+            return (
+              <g key={`before-${i}`} className={`slot rp-before ${s.implanted ? 'implanted' : s.assignedPhysicalId ? 'allocated' : 'empty'}`} pointerEvents="none" aria-hidden="true">
+                <circle cx={x + dx} cy={y + dy} r={R} className="body" />
+                {s.implanted && <path d={`M ${x + dx - R * 0.7} ${y + dy + R * 0.7} L ${x + dx + R * 0.7} ${y + dy - R * 0.7}`} className="implant-hatch" />}
+                <rect x={x + dx - BW} y={y + dy - R - BH} width={BW} height={BH} className="box-plan" />
+                <rect x={x + dx} y={y + dy - R - BH} width={BW} height={BH} className="box-seed" />
+                <text x={x + dx - BW / 2} y={y + dy - R - 3} className="plan-no">{s.displayNumber}</text>
+                <text x={x + dx + BW / 2} y={y + dy - R - 3} className="seed-no">{s.seedCount}</text>
+                <text x={x + dx} y={y + dy + 6} className={s.assignedPhysicalId ? 'needle-id' : 'needle-id none'}>{s.assignedPhysicalId ?? '—'}</text>
+              </g>
+            );
+          })}
           {/* Plan slots */}
           {renderOrder.map((s) => {
             const p = parseHole(s.hole);
@@ -258,7 +282,7 @@ export function PlanGrid({ state, slots, selectedId, selectedHole, swapFromId, o
             const anchor = showAnchors && stackIdx === 0 && !s.implanted ? (state.anchors ?? []).find((a) => a.hole === s.hole && a.status !== 'REMOVED') : undefined;
             const label = `${anchor ? `Anchoring needle ${anchor.side} ${anchor.status.toLowerCase()}, ` : ''}Plan ${s.displayNumber}, hole ${s.hole}, ${s.seedCount} seed${s.seedCount > 1 ? 's' : ''}${s.plannedSeedCount !== undefined ? ` (pre-plan ${s.plannedSeedCount})` : ''}, ${needle ? `needle ${needle.id}${s.implanted ? ' implanted' : ''}` : 'unallocated'}${s.addedInOr ? ', added in OR' : ''}`;
             return (
-              <g key={s.id} data-slot={s.id} className={`${cls}${s.id === currentId ? ' current' : ''}`} tabIndex={0} role="button" aria-label={label} aria-pressed={selectedId === s.id}
+              <g key={s.id} data-slot={s.id} className={`${cls}${s.id === currentId ? ' current' : ''}${compare?.changed.has(s.hole) ? ' rp-after' : ''}`} tabIndex={0} role="button" aria-label={label} aria-pressed={selectedId === s.id}
                 transform={s.id === currentId ? `translate(${x} ${y}) scale(${CURRENT_SCALE}) translate(${-x} ${-y})` : undefined}
                 onKeyDown={(e) => keyTap(e, (at) => onTapSlot(s.id, at))}>
                 {s.id === currentId && <circle cx={x} cy={y} r={R + 9} className="current-halo" />}

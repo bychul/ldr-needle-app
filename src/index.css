@@ -401,3 +401,11 @@ tr.csv-bad td { color: #ff8a7a; }
 .rp-event .warn { color: var(--amber); }
 .rp-grid { flex: 1; min-height: 300px; display: flex; }
 .rp-grid > * { flex: 1; }
+
+/* Replay: changed holes cross-fade between the previous and the new content (replay screen only) */
+.rp-changed { fill: none; stroke: var(--amber); stroke-width: 2; stroke-dasharray: 5 4; opacity: .9; }
+@keyframes rp-out { 0%, 15% { opacity: 1; } 50%, 65% { opacity: 0; } 100% { opacity: 1; } }
+@keyframes rp-in { 0%, 15% { opacity: 0; } 50%, 65% { opacity: 1; } 100% { opacity: 0; } }
+.slot.rp-after { animation: rp-out 3s ease-in-out infinite; }
+.slot.rp-before { animation: rp-in 3s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .slot.rp-after, .slot.rp-before { animation-duration: 6s; } }
