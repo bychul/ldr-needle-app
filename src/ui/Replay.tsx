@@ -48,7 +48,7 @@ export function ReplayScreen({ state, onClose }: { state: CaseState; onClose: ()
           <PlanGrid state={view} slots={view.slots} currentId={cur?.id} selectedId={cur?.id} readOnly showAnchors onTapSlot={noop} onTapHole={noop} onDrop={noop} />
         ) : <div className="muted">표시할 화면 상태가 없습니다.</div>}
       </div>
-      <div className="muted small">재현 보기는 읽기 전용입니다. 현재 케이스는 바뀌지 않습니다. 키보드 ← → 로도 이동합니다.</div>
+      <div className="muted small">재현 보기는 읽기 전용입니다. 현재 케이스는 바뀌지 않습니다. 키보드 ← → 로도 이동합니다. · 버전 {__BUILD_TIME__}</div>
     </div>
   );
 }
