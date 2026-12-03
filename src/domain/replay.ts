@@ -30,10 +30,116 @@ function snapFor(e: AuditEvent): PlanSnap | undefined {
   return undefined;
 }
 
-export type ReplayFrame = { event: AuditEvent; index: number; snap?: PlanSnap };
-export const replayFrames = (s: CaseState): ReplayFrame[] =>
-  // The last event always shows the case as it is now (older records have no snapshots of their own).
-  s.audit.map((event, index) => ({ event, index, snap: snapFor(event) ?? (index === s.audit.length - 1 ? snapOf(s) : undefined) }));
+export type ReplayFrame = { event: AuditEvent; index: number; snap?: PlanSnap; derived?: boolean };
+
+type O = Record<string, unknown>;
+const obj = (x: unknown): O => (x && typeof x === 'object' ? (x as O) : {});
+const num = (x: unknown) => (typeof x === 'number' ? x : undefined);
+const str = (x: unknown) => (typeof x === 'string' ? x : undefined);
+const copy = (p: PlanSnap): PlanSnap => ({ p: p.p, a: p.a.map((x) => [...x] as PlanSnap['a'][number]), s: p.s.map((x) => [...x] as SnapSlot) });
+
+/** Apply "hole: 'old→new'" display-number changes recorded with add/remove (keyed by hole, after the change). */
+function renumber(p: PlanSnap, r: unknown, skipHole?: string) {
+  for (const [hole, ch] of Object.entries(obj(r))) {
+    if (hole === skipHole) continue;
+    const m = /^(\d+)→(\d+)$/.exec(String(ch));
+    if (!m) continue;
+    const slot = p.s.find((x) => x[1] === hole && x[0] === Number(m[1]));
+    if (slot) slot[0] = Number(m[2]);
+  }
+}
+
+/**
+ * Older records (no snapshot): rebuild the plan after an event from the plan before it and the event's Before/After.
+ * Returns undefined for events whose effect cannot be read from the record.
+ */
+function derive(prev: PlanSnap, e: AuditEvent, before: Map<string, PlanSnap>, after: Map<string, PlanSnap>): PlanSnap | undefined {
+  const b = obj(e.before), a = obj(e.after);
+  const p = copy(prev);
+  const byDn = (dn?: number, hole?: string) => p.s.find((x) => x[0] === dn && (!hole || x[1] === hole)) ?? p.s.find((x) => x[0] === dn);
+  const act = e.action;
+  if (act === 'UNDO') return before.get(String(b.undoneEventId)) ?? undefined;
+  if (act === 'REDO') return after.get(String(b.redoneEventId)) ?? undefined;
+  if (act === 'SWAP' || act === 'MOVE') {
+    for (const [dn, v] of Object.entries(a)) {
+      const slot = byDn(Number(dn));
+      const o = obj(v);
+      if (!slot) return undefined;
+      slot[2] = o.needle == null ? null : String(o.needle);
+      if (num(o.seeds) !== undefined) slot[3] = num(o.seeds)!;
+    }
+    return p;
+  }
+  if (act === 'IMPLANT') { const slot = byDn(num(a.slot), str(a.hole)); if (!slot) return undefined; slot[4] = 1; return p; }
+  if (act === 'ASSIGN' || act === 'REPLACE' || act === 'REMOVE') {
+    const slot = byDn(num(a.slot), str(a.hole));
+    if (!slot) return undefined;
+    slot[2] = a.needle == null ? null : String(a.needle);
+    if (num(a.seedCount) !== undefined) slot[3] = num(a.seedCount)!;
+    return p;
+  }
+  if (act === 'REMOVE_POSITION') {
+    const i = p.s.findIndex((x) => x[0] === num(b.slot) && x[1] === str(b.hole));
+    if (i < 0) return undefined;
+    p.s.splice(i, 1);
+    p.a = p.a.filter((x) => p.s.some((y) => y[1] === x[1]));
+    renumber(p, a.renumbered);
+    return p;
+  }
+  if (act.startsWith('ADD_') || act === 'MOVE_TO_NEW_POSITION') {
+    const hole = str(a.hole), dn = num(a.slot);
+    if (!hole || dn === undefined) return undefined;
+    const from = obj(b.fromSlot);
+    let origin: string | undefined;
+    if (act === 'MOVE_TO_NEW_POSITION') {
+      const i = p.s.findIndex((x) => x[0] === num(from.slot) && x[1] === str(from.hole));
+      if (i >= 0) { origin = p.s[i][5] || p.s[i][1]; p.s.splice(i, 1); }
+    }
+    renumber(p, a.renumbered, hole);
+    p.s.push([dn, hole, a.needle == null ? null : String(a.needle), num(a.seedCount) ?? 1, 0, origin ?? '', act.startsWith('ADD_') ? 1 : 0]);
+    return p;
+  }
+  if (act === 'MOVE_POSITION' || act === 'MOVE_TO_IMPLANTED_POSITION') {
+    const slot = byDn(num(b.slot), str(b.hole));
+    const to = str(a.hole);
+    if (!slot || !to) return undefined;
+    if (p.p === 'P') for (const x of p.a) if (x[1] === slot[1]) x[1] = to; // anchor follows in planning
+    if (!slot[5]) slot[5] = slot[1];
+    slot[1] = to;
+    return p;
+  }
+  if (act === 'ANCHOR_SET' || act === 'ANCHOR_CLEAR') {
+    const side = str(a.side);
+    if (!side) return undefined;
+    p.a = p.a.filter((x) => x[0] !== side);
+    if (str(a.hole)) p.a.push([side, str(a.hole)!, 'PLANNED']);
+    return p;
+  }
+  if (act === 'ANCHOR_INSERTED') { for (const x of p.a) if (x[0] === str(b.side)) x[2] = 'INSERTED'; return p; }
+  if (act === 'FINAL_PLAN_CONFIRMED' || act === 'RETURN_TO_PLANNING') {
+    p.p = act === 'FINAL_PLAN_CONFIRMED' ? 'I' : 'P';
+    if (Array.isArray(a.anchors)) p.a = (a.anchors as O[]).map((x) => [String(x.side), String(x.hole), String(x.status ?? 'PLANNED')]);
+    return p;
+  }
+  if (act === 'NEEDLE_STATUS' || act.startsWith('PLAN_REVIEWED') || act === 'PLAN_LOCKED') return p; // no grid change
+  return undefined;
+}
+
+/** One frame per audit event. Events recorded before snapshots existed are rebuilt from their Before/After. */
+export function replayFrames(s: CaseState): ReplayFrame[] {
+  const before = new Map<string, PlanSnap>(), after = new Map<string, PlanSnap>();
+  let cur: PlanSnap | undefined;
+  return s.audit.map((event, index) => {
+    let snap = snapFor(event);
+    let derived = false;
+    if (!snap && cur) { snap = derive(cur, event, before, after); derived = !!snap; }
+    // The last event always matches the case as it is now.
+    if (!snap && index === s.audit.length - 1) snap = snapOf(s);
+    if (cur) before.set(event.id, cur);
+    if (snap) { after.set(event.id, snap); cur = snap; }
+    return { event, index, snap, derived };
+  });
+}
 
 /** A display-only copy of the case at a frame (slots / anchors / phase replaced). */
 export function stateAt(base: CaseState, snap: PlanSnap): CaseState {

@@ -24,7 +24,6 @@ export function ReplayScreen({ state, onClose }: { state: CaseState; onClose: ()
   const view = snap ? stateAt(state, snap) : undefined;
   const after = f.event.after as { hole?: string; slot?: number } | null;
   const cur = view?.slots.find((x) => (after?.slot !== undefined && x.displayNumber === after.slot) || (after?.hole && x.hole === after.hole));
-  const hasSnaps = frames.some((x, k) => k > 0 && x.snap);
   return (
     <div className="replay">
       <div className="rp-bar">
@@ -42,7 +41,7 @@ export function ReplayScreen({ state, onClose }: { state: CaseState; onClose: ()
         <div>{auditText(f.event.action, f.event.before)} → <b>{auditText(f.event.action, f.event.after)}</b></div>
         {f.event.reason && <div className="muted small">{f.event.reason}</div>}
         {!f.snap && <div className="warn small">이 기록에는 화면 상태가 저장돼 있지 않아 직전 상태를 보여 줍니다.</div>}
-        {!hasSnaps && frames.length > 1 && <div className="muted small">이 케이스는 재현 기능 이전에 기록돼 Pre-plan 화면만 재현됩니다. 이후 기록부터 단계별로 재현됩니다.</div>}
+        {f.derived && <div className="muted small">재현 기능 이전의 기록이라 Before/After 내용으로 화면을 재구성했습니다.</div>}
       </div>
       <div className="rp-grid">
         {view ? (

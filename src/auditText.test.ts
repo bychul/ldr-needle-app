@@ -35,7 +35,35 @@ describe('replay of records made before snapshots', () => {
     const old = { ...s, audit: s.audit.map(({ snap: _snap, ...e }) => e) }; // as stored by older builds
     const f = replayFrames(old);
     expect(f[0].snap!.s.every((x) => x[2] === String(x[0]))).toBe(true);
-    expect(f[1].snap).toBeUndefined();
+    expect(f[1].derived).toBe(true);
     expect(f[2].snap!.s.filter((x) => x[4] === 1)).toHaveLength(1);
+  });
+});
+
+describe('replay rebuilt from Before/After (records without snapshots)', () => {
+  it('matches the recorded snapshots step by step', async () => {
+    const { replayFrames } = await import('./domain/replay');
+    const { swapAllocations, redo } = await import('./domain/actions');
+    let s = buildDemoCase();
+    const sl = () => activeSlots(s).sort((a, b) => a.displayNumber - b.displayNumber);
+    const a0 = sl()[13], b0 = sl().find((x) => x.id !== a0.id && x.seedCount === a0.seedCount && x.displayNumber > 14)!;
+    s = ok(swapAllocations(s, a0.id, b0.id));
+    s = ok(removePosition(s, sl()[0].id));
+    const free = Object.values(s.needles).find((n) => n.status === 'AVAILABLE')!;
+    s = ok(addSlotWithNeedle(s, 'A1.0', free.id));
+    s = ok(movePosition(s, sl()[2].id, 'G5.5'));
+    s = ok(toggleAnchor(s, sl()[3].hole));
+    s = ok(undo(s));
+    s = ok(redo(s));
+    s = ok(setPhase(s, 'IMPLANT'));
+    s = ok(markImplantedQuick(s, sl()[0].id));
+    s = ok(markImplantedQuick(s, sl()[1].id));
+    s = ok(undo(s));
+    const truth = replayFrames(s).map((f) => f.snap!);
+    const old = { ...s, audit: s.audit.map(({ snap: _snap, ...e }) => e) };
+    const rebuilt = replayFrames(old);
+    const norm = (p: typeof truth[0]) => JSON.stringify({ p: p.p, a: [...p.a].sort(), s: p.s.map((x) => x.slice(0, 5)).sort((a, b) => Number(a[0]) - Number(b[0])) });
+    rebuilt.forEach((f, i) => expect([f.event.action, norm(f.snap!)]).toEqual([s.audit[i].action, norm(truth[i])]));
+    expect(rebuilt.slice(1, -1).every((f) => f.derived)).toBe(true);
   });
 });
