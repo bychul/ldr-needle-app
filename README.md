@@ -62,6 +62,17 @@ npm run build:single   # dist-single/index.html : 단일 파일 미리보기
 6. **이식 기록**: `Implanted` 한 번 탭으로 즉시 기록(2인 확인 없음, 사용자 요청). 이식된 needle은 제거·교체·이동 불가. 잘못 누른 경우 Undo(기록 남음). Lock 버튼은 현재 화면에서 제거됨(코드에는 남아 있음).
 7. **플랜 변경(시나리오 C/E)**: TPS에서 승인·재출력된 plan을 Review Changes 표에 입력 → 새 버전(DRAFT) 생성. hole 기준으로 기존 할당을 이어받고, 맞지 않는 미이식 needle은 Available로 돌려보내며 결과를 대조 목록으로 보여줌. 2인 REVIEWED 후에 이식 가능.
 
+## 소스 주문용 PDF 익명화 (anonymize.html)
+
+`https://bychul.github.io/ldr-needle-app/anonymize.html` (앱 ⋮ 메뉴 → 📄 소스 주문 PDF 익명화)
+
+1. VariSeed plan export PDF(예: `RO-0075.pdf`)를 선택합니다.
+2. 첫 쪽의 `Name:`, `PID:` 값을 자동으로 찾고, 파일 이름의 번호로 케이스 번호(`AMC-0075`)를 만듭니다. 모두 고칠 수 있습니다.
+3. 첫 쪽부터 마지막 **Needle Loading Report** 쪽까지만 남기고, 이름·등록번호 글자 자체를 케이스 번호로 바꿉니다(가림 상자 아님). 문서 제목/작성자 정보도 지웁니다.
+4. 결과 PDF를 pdf.js로 다시 열어 글자를 추출해, 이름(전체·각 부분)과 등록번호가 없는지 검사합니다. 검사를 통과해야 `AMC-0075.pdf`로 저장(또는 공유)할 수 있습니다.
+
+파일은 브라우저 안에서만 처리되고 서버로 전송되지 않습니다. 코드: `src/anonymize/` (테스트는 합성 PDF만 사용).
+
 ## 안전 불변조건 (src/domain/actions.ts, 순수 함수 + 테스트)
 1. 물리 needle 하나는 활성 slot 하나에만 할당.
 2. IMPLANTED needle은 제거·교체·맞교환·재할당·Available 복귀 불가.

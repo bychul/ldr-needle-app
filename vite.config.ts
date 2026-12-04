@@ -12,7 +12,7 @@ function precacheList(): Plugin {
     apply: 'build',
     generateBundle(_opts, bundle) {
       const pub = readdirSync('public').filter((f) => f !== 'sw.js');
-      const files = [...new Set(['index.html', ...Object.keys(bundle), ...pub])].filter((f) => f !== 'precache.json').sort();
+      const files = [...new Set(['index.html', 'anonymize.html', ...Object.keys(bundle), ...pub])].filter((f) => f !== 'precache.json').sort();
       const build = Date.now().toString(36);
       this.emitFile({ type: 'asset', fileName: 'precache.json', source: JSON.stringify({ build, files }) });
     },
@@ -25,6 +25,7 @@ export default defineConfig(({ mode }) => ({
   base: './',
   define: { __BUILD_TIME__: JSON.stringify(BUILD_TIME) },
   plugins: [react(), ...(mode === 'single' ? [viteSingleFile()] : [precacheList()])],
-  build: mode === 'single' ? { outDir: 'dist-single', copyPublicDir: false } : {},
+  // anonymize.html: VariSeed PDF anonymizer for seed ordering (separate page, same offline cache).
+  build: mode === 'single' ? { outDir: 'dist-single', copyPublicDir: false } : { rollupOptions: { input: { main: 'index.html', anonymize: 'anonymize.html' } } },
   test: { include: ['src/**/*.test.ts'] },
 }))
