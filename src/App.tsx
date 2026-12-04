@@ -233,6 +233,7 @@ export default function App() {
                   <button role="menuitem" onClick={() => { setMenuOpen(false); if (saveCase(state)) void write(state, [stageOf(state)]); flash(isInLibrary(state) ? `💾 ${stageLabel(stageOf(state))} 저장본을 이 기기에 저장 (파일은 📂에서 내보내기)` : '⚠ 저장 공간이 부족해 저장하지 못했습니다.', 'info'); }}>💾 이 기기에 저장 ({stageLabel(stageOf(state))})</button>
                 <button role="menuitem" className={tab === 'library' ? 'on' : ''} onClick={() => { setTab('library'); setMenuOpen(false); }}>📂 저장된 케이스 · 파일 내보내기</button>
                 <button role="menuitem" className={`km-new ${tab === 'newcase' ? 'on' : ''}`} onClick={() => { setTab('newcase'); setMenuOpen(false); }}>＋ 새 케이스 등록</button>
+                <button role="menuitem" onClick={() => { setMenuOpen(false); location.href = './anonymize.html'; }}>📄 소스 주문 PDF 익명화</button>
                 </div>
               </>
             )}
