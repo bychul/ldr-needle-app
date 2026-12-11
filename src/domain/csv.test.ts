@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { activeSlots, totals } from './actions';
 import { caseCodeFromStudy, parsePlanCsv, parsePlanFile } from './csv';
-import { buildCase, validateNewCase } from './demo';
+import { buildCase, DEFAULT_EXTRAS, validateNewCase } from './demo';
 
 // Synthetic VariSeed needle export (BOM + CRLF) — invented geometry, not a patient plan.
 const SAMPLE = '\uFEFFNeedle Number,Retraction (cm),Hole Location,Number Seeds\r\n' + [
@@ -76,5 +76,14 @@ describe('VariSeed Source Location Export (.txt)', () => {
     const r = parsePlanFile(TXT.replace(';;1;c;2.5;0.50;;I-125 (2301);0.497;3.93;2.98;1.50', ';;1;C;2.5;0.50;;I-125 (2301);0.497;3.93;2.98;1.50'));
     expect(r.errors[0]).toMatch(/Needle 1/);
     expect(r.holes).toEqual([]);
+  });
+});
+
+describe('default extra order', () => {
+  it('is 1-seed ×3 then 2-seed ×2, numbered after the pre-plan needles', () => {
+    expect(DEFAULT_EXTRAS).toEqual([{ seedCount: 1, qty: 3 }, { seedCount: 2, qty: 2 }]);
+    const s = buildCase({ caseCode: 'EXTRA-TEST', holes: [{ hole: 'C3.0', seedCount: 2, retractionMm: 0 }, { hole: 'D3.0', seedCount: 3, retractionMm: 0 }], extras: DEFAULT_EXTRAS });
+    const extra = Object.values(s.needles).filter((n) => n.origin === 'EXTRA').map((n) => [n.id, n.seedCount]);
+    expect(extra).toEqual([['3', 1], ['4', 1], ['5', 1], ['6', 2], ['7', 2]]);
   });
 });
