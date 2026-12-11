@@ -523,7 +523,20 @@ function CallOut({ state, queue, current, onGo, onImplant, onAnchored }: { state
       </div>
     );
   }
-  if (!current) return <div className="panel callout"><div className="co-done">✓ 전체 {queue.length}개 이식 완료</div></div>;
+  if (!current) {
+    const t = totals(state);
+    const leftInNeedles = t.totalImplantSeeds - t.seeds.IMPLANTED;
+    return (
+      <div className="panel callout">
+        <div className="co-done">✓ 전체 {queue.length}개 이식 완료</div>
+        <div className="co-final">
+          <div><span className="co-label">사용 니들</span><b>{t.needles.IMPLANTED}</b></div>
+          <div><span className="co-label">사용 시드</span><b>{t.seeds.IMPLANTED}</b></div>
+          <div><span className="co-label">남은 시드</span><b>{leftInNeedles + t.qaSeeds}</b><span className="muted small">니들 {leftInNeedles} + QA {t.qaSeeds}</span></div>
+        </div>
+      </div>
+    );
+  }
   const i = queue.findIndex((x) => x.id === current.id);
   const prev = queue[i - 1];
   const nxt = queue[i + 1];

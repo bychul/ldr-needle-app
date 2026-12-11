@@ -224,6 +224,9 @@ button.danger { background: #3a1414; border-color: var(--red); font-weight: 700;
 .co-next { display: flex; flex-direction: column; gap: 4px; }
 .co-row { display: grid; grid-template-columns: 2.5em 3.5em 1fr 2.5em; text-align: left; min-height: 40px; padding: 4px 10px; }
 .co-done { font-size: 1.4rem; color: var(--green); text-align: center; padding: 20px; }
+.co-final { display: grid; gap: 8px; padding: 0 8px 12px; }
+.co-final > div { display: flex; align-items: baseline; gap: 10px; }
+.co-final b { font-size: 1.5rem; font-variant-numeric: tabular-nums; }
 
 /* Compact single toolbar + kebab menu */
 .banner { padding: 3px 10px; font-size: .78rem; }
