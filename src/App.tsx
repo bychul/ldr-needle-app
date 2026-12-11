@@ -523,7 +523,20 @@ function CallOut({ state, queue, current, onGo, onImplant, onAnchored }: { state
       </div>
     );
   }
-  if (!current) return <div className="panel callout"><div className="co-done">✓ 전체 {queue.length}개 이식 완료</div></div>;
+  if (!current) {
+    const t = totals(state);
+    const leftInNeedles = t.totalImplantSeeds - t.seeds.IMPLANTED;
+    return (
+      <div className="panel callout">
+        <div className="co-done">✓ 전체 {queue.length}개 이식 완료</div>
+        <div className="co-final">
+          <div><span className="co-cell"><span className="co-k">사용 니들</span><b>{t.needles.IMPLANTED}</b></span><span className="co-op">+</span><span className="co-cell"><span className="co-k">남은 니들</span><b>{t.totalNeedles - t.needles.IMPLANTED}</b></span><span className="co-op">=</span><span className="co-cell"><span className="co-k">총 니들</span><b>{t.totalNeedles}</b></span></div>
+          <div><span className="co-cell"><span className="co-k">사용 시드</span><b>{t.seeds.IMPLANTED}</b></span><span className="co-op">+</span><span className="co-cell"><span className="co-k">남은 시드</span><b>{leftInNeedles + t.qaSeeds}</b></span><span className="co-op">=</span><span className="co-cell"><span className="co-k">총 시드</span><b>{t.totalSources}</b></span></div>
+          <div className="muted small">남은 시드·총 시드는 QA 시드 {t.qaSeeds}개 포함</div>
+        </div>
+      </div>
+    );
+  }
   const i = queue.findIndex((x) => x.id === current.id);
   const prev = queue[i - 1];
   const nxt = queue[i + 1];
