@@ -14,7 +14,10 @@ export const PLANE_STEP_MM = 5;
 
 export type ExtraOrder = { seedCount: number; qty: number };
 /** Default extra order: 1-seed × 3, then 2-seed × 3 (numbered after the last pre-plan needle, in this order). */
-export const DEFAULT_EXTRAS: ExtraOrder[] = [{ seedCount: 1, qty: 3 }, { seedCount: 2, qty: 3 }];
+/** Default extra order for a new case (user 2026-12-11): 1-seed ×3, then 2-seed ×2. */
+export const DEFAULT_EXTRAS: ExtraOrder[] = [{ seedCount: 1, qty: 3 }, { seedCount: 2, qty: 2 }];
+/** Built-in demo case keeps its original extras (tests and screenshots use needles #22–27). */
+const DEMO_EXTRAS: ExtraOrder[] = [{ seedCount: 1, qty: 3 }, { seedCount: 2, qty: 3 }];
 
 function makeNeedle(id: string, seedCount: number, origin: PhysicalNeedle['origin'], model: string, strength: number): PhysicalNeedle {
   return { id, seedCount, spacingMm: Array(Math.max(0, Math.trunc(seedCount) - 1 || 0)).fill(10), sourceModel: model, sourceStrengthU: strength, lotId: 'DEMO-LOT', sterile: true, stranded: true, origin, status: 'AVAILABLE' };
@@ -24,7 +27,7 @@ function makeNeedle(id: string, seedCount: number, origin: PhysicalNeedle['origi
  * Source order as placed clinically: pre-plan needles are labelled with the pre-plan sequence number
  * (needle #n has the seed count of pre-plan slot n). Extras continue the numbering in the order listed.
  */
-export function buildInventory(prePlanSeedCounts: number[], extras: ExtraOrder[] = DEFAULT_EXTRAS, model = DEMO_SOURCE_MODEL, strength = DEMO_STRENGTH_U): Record<string, PhysicalNeedle> {
+export function buildInventory(prePlanSeedCounts: number[], extras: ExtraOrder[] = DEMO_EXTRAS, model = DEMO_SOURCE_MODEL, strength = DEMO_STRENGTH_U): Record<string, PhysicalNeedle> {
   const out: Record<string, PhysicalNeedle> = {};
   prePlanSeedCounts.forEach((seeds, i) => { out[String(i + 1)] = makeNeedle(String(i + 1), seeds, 'PLANNED', model, strength); });
   let n = prePlanSeedCounts.length;
@@ -185,7 +188,7 @@ export function buildDemoCase(opts: DemoOptions = {}): CaseState {
   return buildCase({
     caseCode: 'DEMO-001',
     holes: DEMO_HOLES.map(([hole, seedCount, retractionMm]) => ({ hole, seedCount, retractionMm })),
-    extras: opts.extras ?? DEFAULT_EXTRAS,
+    extras: opts.extras ?? DEMO_EXTRAS,
     preallocate: opts.preallocate,
     qaSeeds: opts.qaSeeds,
     demo: true,

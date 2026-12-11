@@ -43,7 +43,7 @@ function loadDraft(current: CaseState): Draft {
       }
     }
   } catch { /* storage unavailable */ }
-  return { caseCode: '', holes: [], extras: structuredClone(current.extras?.length ? current.extras : DEFAULT_EXTRAS), qaSeeds: current.qaSeeds?.count ?? 5, sourceModel: current.sourceModel && current.sourceModel !== 'DEMO-I125' ? current.sourceModel : DEFAULT_SOURCE_MODEL, strength: String(current.sourceStrengthU && current.sourceStrengthU !== 0.5 ? current.sourceStrengthU : DEFAULT_STRENGTH_U) };
+  return { caseCode: '', holes: [], extras: structuredClone(DEFAULT_EXTRAS), qaSeeds: current.qaSeeds?.count ?? 5, sourceModel: current.sourceModel && current.sourceModel !== 'DEMO-I125' ? current.sourceModel : DEFAULT_SOURCE_MODEL, strength: String(current.sourceStrengthU && current.sourceStrengthU !== 0.5 ? current.sourceStrengthU : DEFAULT_STRENGTH_U) };
 }
 
 /**
