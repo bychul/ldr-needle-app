@@ -315,6 +315,30 @@ export function proposeTrayOrder(s: CaseState): ReorderItem[] {
   return out.sort((a, b) => a.seeds - b.seeds || a.dn - b.dn);
 }
 
+export type TrayRow = { tray: number; from: number; to: number; used: { seeds: number; ids: string[] }[]; spare: { seeds: number; ids: string[] }[] };
+/** Needles per tray (#1-15, #16-30, #31-…): those in the plan and the spares, by seed count — shown before implant. */
+export function trayLayout(s: CaseState): TrayRow[] {
+  const used = new Set(activeSlots(s).map((x) => x.assignedPhysicalId).filter(Boolean) as string[]);
+  const rows = new Map<number, TrayRow>();
+  const ids = Object.keys(s.needles).filter((id) => trayOf(id) !== undefined).sort((a, b) => Number(a) - Number(b));
+  const push = (list: { seeds: number; ids: string[] }[], seeds: number, id: string) => {
+    const g = list.find((x) => x.seeds === seeds);
+    if (g) g.ids.push(id); else list.push({ seeds, ids: [id] });
+  };
+  for (const id of ids) {
+    const n = s.needles[id];
+    const inPlan = used.has(id);
+    if (!inPlan && n.status !== 'AVAILABLE') continue; // damaged / discarded needles are neither used nor spare
+    const t = trayOf(id)!;
+    const row = rows.get(t) ?? { tray: t, from: (t - 1) * TRAY_SIZE + 1, to: t * TRAY_SIZE, used: [], spare: [] };
+    rows.set(t, row);
+    push(inPlan ? row.used : row.spare, n.seedCount, id);
+  }
+  const out = [...rows.values()].sort((a, b) => a.tray - b.tray);
+  for (const r of out) { r.used.sort((a, b) => a.seeds - b.seeds); r.spare.sort((a, b) => a.seeds - b.seeds); }
+  return out;
+}
+
 /** Apply a tray-order proposal as one undoable change (needles freed by it go back to AVAILABLE). */
 export function applyNeedleOrder(s: CaseState, items: ReorderItem[], reason = 'Tray order (#1-15 first)'): Result {
   const lock = editable(s);

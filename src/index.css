@@ -431,3 +431,10 @@ tr.csv-bad td { color: #ff8a7a; }
 .ro-chg { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .ro-chg s { opacity: .6; }
 .ro-tray { margin-left: 3px; font-size: .7rem; padding: 1px 4px; border-radius: 4px; background: rgba(255, 255, 255, .1); color: var(--muted); }
+.tray-table { width: 100%; border-collapse: collapse; margin: 4px 0 10px; font-size: .9rem; font-variant-numeric: tabular-nums; }
+.tray-table th, .tray-table td { text-align: left; vertical-align: top; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+.tray-table th { color: var(--muted); font-weight: 500; font-size: .8rem; }
+.tray-n { white-space: nowrap; font-weight: 600; }
+.tray-n small { display: block; font-weight: 400; color: var(--muted); font-size: .72rem; }
+.tray-g { display: block; }
+.tray-g b { display: inline-block; min-width: 2.2em; color: var(--muted); font-weight: 500; }

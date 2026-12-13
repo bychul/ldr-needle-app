@@ -729,3 +729,18 @@ describe('tray-order: only tray-lowering changes', () => {
     expect(p.map((x) => `${x.from}>${x.to}`).sort()).toEqual(['21>2', '22>1']);
   });
 });
+
+describe('trayLayout (tray check before implant)', () => {
+  it('lists plan and spare needles per tray of 15, by seed count', async () => {
+    const { trayLayout } = await import('./actions');
+    const { buildDemoCase } = await import('./demo');
+    const s = buildDemoCase();
+    const rows = trayLayout(s);
+    expect(rows[0]).toMatchObject({ tray: 1, from: 1, to: 15 });
+    const usedIds = rows.flatMap((r) => r.used.flatMap((g) => g.ids));
+    const spareIds = rows.flatMap((r) => r.spare.flatMap((g) => g.ids));
+    expect(usedIds.length).toBe(s.slots.filter((x) => x.planVersionId === s.activeVersionId).length);
+    expect(spareIds.length).toBe(Object.keys(s.needles).length - usedIds.length);
+    for (const r of rows) for (const id of [...r.used, ...r.spare].flatMap((g) => g.ids)) expect(Math.floor((Number(id) - 1) / 15) + 1).toBe(r.tray);
+  });
+});

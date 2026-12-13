@@ -16,7 +16,7 @@ import { CaseLibrary } from './ui/CaseLibrary';
 import { PlanGrid, type Anchor, type DropTarget } from './ui/PlanGrid';
 import { NewCaseScreen } from './ui/NewCaseScreen';
 import { ConfirmFlow } from './ui/ConfirmFlow';
-import { applyNeedleOrder, proposeTrayOrder, type ReorderItem } from './domain/actions';
+import { applyNeedleOrder, type ReorderItem } from './domain/actions';
 
 /** OR adaptive edits: the operator may load a needle with a different seed count (slot count follows, flagged + audited). */
 const A = { allowSeedChange: true };
@@ -87,8 +87,9 @@ export default function App() {
     ?? (slots.find((x) => x.id === selectedId && !x.implanted) ?? firstPending)?.id;
 
   const [confirming, setConfirming] = useState(false);
-  // 확정 → 시술: anchor check + tray-order offer first (ConfirmFlow); an incomplete plan goes straight to the refusal.
-  const startConfirm = () => (activeSlots(state).some((x) => !x.assignedPhysicalId) || ((state.anchors ?? []).length && !proposeTrayOrder(state).length) ? switchPhase('IMPLANT') : setConfirming(true));
+  // 확정 → 시술: anchor check, then the tray layout check / rearrangement offer, always (ConfirmFlow);
+  // an incomplete plan goes straight to the refusal.
+  const startConfirm = () => (activeSlots(state).some((x) => !x.assignedPhysicalId) ? switchPhase('IMPLANT') : setConfirming(true));
   const confirmWith = (items: ReorderItem[]) => {
     setConfirming(false);
     if (!items.length) return switchPhase('IMPLANT');
