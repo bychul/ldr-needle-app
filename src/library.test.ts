@@ -41,6 +41,24 @@ describe('saved copies per stage', () => {
     expect(list.map((c) => c.stage).sort()).toEqual(['post', 'pre']);
     expect(list.find((c) => c.stage === 'pre')!.state.phase).toBe('IMPLANT');
   });
+  it('going back to planning after implants does not overwrite 시술전 (AMC-0074)', () => {
+    const s0 = buildDemoCase();
+    autoSave(s0);
+    const r = setPhase(s0, 'IMPLANT');
+    if (!r.ok) throw new Error(r.error.message);
+    autoSave(r.state);
+    const slot = r.state.slots.find((x) => x.planVersionId === r.state.activeVersionId)!;
+    const r2 = markImplantedQuick(r.state, slot.id);
+    if (!r2.ok) throw new Error(r2.error.message);
+    autoSave(r2.state);
+    const r3 = setPhase(r2.state, 'PLANNING'); // e.g. to add a needle after implant
+    if (!r3.ok) throw new Error(r3.error.message);
+    expect(stageOf(r3.state)).toBe('post');
+    autoSave(r3.state);
+    const pre = listSaved().find((c) => c.stage === 'pre')!.state;
+    expect(pre.slots.some((x) => x.implanted)).toBe(false);
+    expect(listSaved().find((c) => c.stage === 'post')!.state.phase).toBe('PLANNING');
+  });
   it('keeps a fixed Pre-plan copy from the first save of a new case', () => {
     const s = buildDemoCase();
     autoSave(s);

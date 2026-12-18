@@ -104,6 +104,12 @@ function derive(prev: PlanSnap, e: AuditEvent, before: Map<string, PlanSnap>, af
     const to = str(a.hole);
     if (!slot || !to) return undefined;
     if (p.p === 'P') for (const x of p.a) if (x[1] === slot[1]) x[1] = to; // anchor follows in planning
+    if (act === 'MOVE_POSITION' && a.renumbered) { // 2026-12-18: a move to an empty hole renumbers by position
+      slot[1] = to;
+      slot[5] = '';
+      renumber(p, a.renumbered);
+      return p;
+    }
     if (!slot[5]) slot[5] = slot[1];
     slot[1] = to;
     return p;

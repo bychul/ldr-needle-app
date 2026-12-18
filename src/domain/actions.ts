@@ -299,18 +299,32 @@ export function proposeTrayOrder(s: CaseState): ReorderItem[] {
   for (const [k, g] of groups) {
     const pool = new Set(g.map((x) => x.assignedPhysicalId!));
     for (const n of Object.values(s.needles)) if (n.status === 'AVAILABLE' && kind(n) === k && Number.isFinite(Number(n.id))) pool.add(n.id);
-    // Fewest changes: keep every needle already among the lowest numbers; only a higher one that can move to a lower
-    // tray is exchanged, the freed lower numbers going to them in display order.
-    const target = new Set([...pool].sort((a, b) => Number(a) - Number(b)).slice(0, g.length));
-    const missing = [...target].filter((id) => !g.some((x) => x.assignedPhysicalId === id)).sort((a, b) => Number(a) - Number(b));
-    for (const x of g) {
-      if (target.has(x.assignedPhysicalId!)) continue;
-      const to = missing[0];
-      // Only a move to a lower tray is worth a change (#15 → #9 is the same tray 1).
-      if (!to || (trayOf(to) ?? 0) >= (trayOf(x.assignedPhysicalId!) ?? 0) || checkCompatibility(s.needles[to], x)) continue;
-      missing.shift();
-      out.push({ slotId: x.id, dn: x.displayNumber, hole: x.hole, seeds: x.seedCount, from: x.assignedPhysicalId!, to });
+    // Target (user 2026-12-03, 12-18): the plan uses the lowest-numbered needles, and in display order the trays come
+    // in order — a later-tray needle is never called before an earlier-tray one of the same kind (e.g. #19 at 화면 7
+    // while #14 waits for 화면 17). Fewest changes: a position keeps its needle when its tray is the one wanted there
+    // (same tray is never reshuffled, #15 → #9 is no gain); only the out-of-place positions change, taking the needles
+    // they need tray by tray (their own first, then the lowest spare) in display order.
+    const trayOfId = (id: string) => trayOf(id) ?? 0;
+    const want = [...pool].sort((a, b) => Number(a) - Number(b)).slice(0, g.length).map(trayOfId);
+    const off = g.filter((x, i) => trayOfId(x.assignedPhysicalId!) !== want[i]);
+    if (!off.length) continue;
+    const quota = new Map<number, number>();
+    g.forEach((x, i) => { if (trayOfId(x.assignedPhysicalId!) !== want[i]) quota.set(want[i], (quota.get(want[i]) ?? 0) + 1); });
+    const own = off.map((x) => x.assignedPhysicalId!);
+    const spare = [...pool].filter((id) => !g.some((x) => x.assignedPhysicalId === id));
+    const take: string[] = [];
+    for (const [t, q] of quota) {
+      const cand = [...own.filter((id) => trayOfId(id) === t).sort((a, b) => Number(a) - Number(b)),
+        ...spare.filter((id) => trayOfId(id) === t).sort((a, b) => Number(a) - Number(b))];
+      take.push(...cand.slice(0, q));
     }
+    if (take.length !== off.length) continue;
+    take.sort((a, b) => Number(a) - Number(b));
+    off.forEach((x, i) => {
+      const to = take[i];
+      if (to === x.assignedPhysicalId || checkCompatibility(s.needles[to], x)) return;
+      out.push({ slotId: x.id, dn: x.displayNumber, hole: x.hole, seeds: x.seedCount, from: x.assignedPhysicalId!, to });
+    });
   }
   return out.sort((a, b) => a.seeds - b.seeds || a.dn - b.dn);
 }
@@ -557,9 +571,11 @@ export const pendingAnchors = (s: CaseState) => (s.anchors ?? []).filter((a) => 
 
 
 /**
- * Move a position to another template hole, keeping its display number and needle (VariSeed keeps the number of a
- * moved needle). Target: an empty hole, or (implant phase) a hole whose needles are all implanted — used to top up
- * seeds at an implanted position: add a needle at a free hole first, then move it onto the implanted hole.
+ * Move a position (its needle not yet implanted) to another template hole.
+ * - To an empty hole: display numbers are renumbered by the new position, upper-left → lower-right, as when a
+ *   position is added or removed (user 2026-12-18).
+ * - (implant phase) Onto a hole whose needles are all implanted — seed top-up: add a needle at a free hole first,
+ *   then move it onto the implanted hole. Its display number is kept, ordered by the hole it was added at.
  * In the implant phase only positions added in the OR (not yet implanted) may move; the final plan stays fixed.
  */
 export function movePosition(s: CaseState, slotId: string, hole: string, reason?: string): Result {
@@ -580,15 +596,23 @@ export function movePosition(s: CaseState, slotId: string, hole: string, reason?
   if ((s.anchors ?? []).some((a) => a.hole === slot.hole && a.status === 'INSERTED')) return fail('INVALID_INPUT', `${slot.hole} holds an inserted anchoring needle`);
   const next = clone(s);
   const ns = next.slots.find((x) => x.id === slotId)!;
-  ns.originHole ??= ns.hole; // later renumbering keeps ordering it by its first position
   if (!implantPhase) next.anchors = (next.anchors ?? []).map((a) => (a.hole === slot.hole ? { ...a, hole: norm } : a)); // anchor follows its needle
-  ns.hole = norm;
+  const topUp = atHole.length > 0;
+  let renumbered: Record<string, string> | undefined;
+  if (topUp) {
+    ns.originHole ??= ns.hole; // later renumbering keeps ordering it by the hole it was added at
+    ns.hole = norm;
+  } else {
+    ns.hole = norm;
+    delete ns.originHole; // ordered by where it is now
+    renumbered = renumberActive(next);
+  }
   return {
     ok: true,
-    state: commitUndoable(s, next, atHole.length ? 'MOVE_TO_IMPLANTED_POSITION' : 'MOVE_POSITION',
+    state: commitUndoable(s, next, topUp ? 'MOVE_TO_IMPLANTED_POSITION' : 'MOVE_POSITION',
       { slot: slot.displayNumber, hole: slot.hole, needle: slot.assignedPhysicalId ?? null },
-      { slot: slot.displayNumber, hole: norm, needle: slot.assignedPhysicalId ?? null, topUp: atHole.length ? atHole.map((x) => x.assignedPhysicalId) : undefined },
-      reason ?? (atHole.length ? 'Seed top-up at an implanted position (number kept)' : 'Position moved — display number kept (VariSeed behaviour)')),
+      { slot: ns.displayNumber, hole: norm, needle: slot.assignedPhysicalId ?? null, topUp: topUp ? atHole.map((x) => x.assignedPhysicalId) : undefined, renumbered },
+      reason ?? (topUp ? 'Seed top-up at an implanted position (number kept)' : 'Position moved — display numbers updated by position')),
   };
 }
 
