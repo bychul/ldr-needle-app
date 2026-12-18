@@ -434,13 +434,14 @@ describe('adaptive OR changes (user request 2026-11-29)', () => {
     s = ok(markImplanted(s, at('c3.0')!.id, '1', V));
     expect(removePosition(s, at('c3.0')!.id).ok).toBe(false); // implanted position is locked
   });
-  it('moving a position keeps its display number (VariSeed): no renumbering', () => {
+  it('moving a position to an empty hole renumbers by the new position (user 2026-12-18)', () => {
     let s = demo();
     const src = slotNo(s, 1); // c3.0
     s = ok(movePosition(s, src.id, 'f1.0'));
     const moved = activeSlots(s).find((x) => x.id === src.id)!;
-    expect([moved.hole, moved.displayNumber, moved.assignedPhysicalId]).toEqual(['f1.0', 1, '1']);
-    expect(slotNo(s, 2).hole).toBe('d3.0');
+    expect([moved.hole, moved.displayNumber, moved.assignedPhysicalId, moved.originHole]).toEqual(['f1.0', 21, '1', undefined]);
+    expect(slotNo(s, 1).hole).toBe('d3.0');
+    expect(s.audit.at(-1)!.after).toMatchObject({ slot: 21, renumbered: { 'f1.0': '1→21', 'd3.0': '2→1' } });
     expect(activeSlots(s)).toHaveLength(21);
     expect(movePosition(s, src.id, 'd3.0').ok).toBe(false); // occupied
     expect(s.audit.at(-1)!.action).toBe('MOVE_POSITION');
@@ -670,6 +671,16 @@ describe('seed top-up after the adaptive plan', () => {
     s = ok(addSlotWithNeedle(s, 'd3.5', '23')); // a later addition renumbers; the moved needle stays ordered by c3.5
     expect(moved().displayNumber).toBe(1);
     expect(activeSlots(s).find((x) => x.hole === 'd3.5')!.displayNumber).toBe(2);
+    expect(totals(s).reconciles).toBe(true);
+  });
+  it('an added needle moved to another empty hole in the implant phase is renumbered by its new hole', () => {
+    let s = ok(setPhase(demo(), 'IMPLANT'));
+    s = ok(addSlotWithNeedle(s, 'c3.5', '22'));
+    const added = () => activeSlots(s).find((x) => x.assignedPhysicalId === '22')!;
+    expect(added().displayNumber).toBe(1);
+    s = ok(movePosition(s, added().id, 'f1.0'));
+    expect([added().hole, added().displayNumber, added().originHole]).toEqual(['f1.0', 22, undefined]);
+    expect(slotNo(s, 1).hole).toBe('c3.0');
     expect(totals(s).reconciles).toBe(true);
   });
   it('in the implant phase planned positions cannot move; added needles cannot go onto a hole with a pending needle', () => {

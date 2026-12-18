@@ -571,9 +571,11 @@ export const pendingAnchors = (s: CaseState) => (s.anchors ?? []).filter((a) => 
 
 
 /**
- * Move a position to another template hole, keeping its display number and needle (VariSeed keeps the number of a
- * moved needle). Target: an empty hole, or (implant phase) a hole whose needles are all implanted — used to top up
- * seeds at an implanted position: add a needle at a free hole first, then move it onto the implanted hole.
+ * Move a position (its needle not yet implanted) to another template hole.
+ * - To an empty hole: display numbers are renumbered by the new position, upper-left → lower-right, as when a
+ *   position is added or removed (user 2026-12-18).
+ * - (implant phase) Onto a hole whose needles are all implanted — seed top-up: add a needle at a free hole first,
+ *   then move it onto the implanted hole. Its display number is kept, ordered by the hole it was added at.
  * In the implant phase only positions added in the OR (not yet implanted) may move; the final plan stays fixed.
  */
 export function movePosition(s: CaseState, slotId: string, hole: string, reason?: string): Result {
@@ -594,15 +596,23 @@ export function movePosition(s: CaseState, slotId: string, hole: string, reason?
   if ((s.anchors ?? []).some((a) => a.hole === slot.hole && a.status === 'INSERTED')) return fail('INVALID_INPUT', `${slot.hole} holds an inserted anchoring needle`);
   const next = clone(s);
   const ns = next.slots.find((x) => x.id === slotId)!;
-  ns.originHole ??= ns.hole; // later renumbering keeps ordering it by its first position
   if (!implantPhase) next.anchors = (next.anchors ?? []).map((a) => (a.hole === slot.hole ? { ...a, hole: norm } : a)); // anchor follows its needle
-  ns.hole = norm;
+  const topUp = atHole.length > 0;
+  let renumbered: Record<string, string> | undefined;
+  if (topUp) {
+    ns.originHole ??= ns.hole; // later renumbering keeps ordering it by the hole it was added at
+    ns.hole = norm;
+  } else {
+    ns.hole = norm;
+    delete ns.originHole; // ordered by where it is now
+    renumbered = renumberActive(next);
+  }
   return {
     ok: true,
-    state: commitUndoable(s, next, atHole.length ? 'MOVE_TO_IMPLANTED_POSITION' : 'MOVE_POSITION',
+    state: commitUndoable(s, next, topUp ? 'MOVE_TO_IMPLANTED_POSITION' : 'MOVE_POSITION',
       { slot: slot.displayNumber, hole: slot.hole, needle: slot.assignedPhysicalId ?? null },
-      { slot: slot.displayNumber, hole: norm, needle: slot.assignedPhysicalId ?? null, topUp: atHole.length ? atHole.map((x) => x.assignedPhysicalId) : undefined },
-      reason ?? (atHole.length ? 'Seed top-up at an implanted position (number kept)' : 'Position moved — display number kept (VariSeed behaviour)')),
+      { slot: ns.displayNumber, hole: norm, needle: slot.assignedPhysicalId ?? null, topUp: topUp ? atHole.map((x) => x.assignedPhysicalId) : undefined, renumbered },
+      reason ?? (topUp ? 'Seed top-up at an implanted position (number kept)' : 'Position moved — display numbers updated by position')),
   };
 }
 
