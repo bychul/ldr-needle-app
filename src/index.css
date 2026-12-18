@@ -120,6 +120,13 @@ input, select, textarea { font: inherit; color: var(--text); background: #0b0e12
 .modal.warn { border: 2px solid var(--amber); }
 .modal h2 { margin: 0 0 8px; font-size: 1.2rem; }
 .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+.modal-backdrop.dock { background: rgba(0, 0, 0, .15); padding: 8px; }
+.modal-backdrop.dock.bottom { align-items: flex-end; }
+.modal-backdrop.dock.top { align-items: flex-start; }
+.modal-backdrop.dock .modal { width: min(640px, 100%); max-height: 45vh; padding: 12px 14px; box-shadow: 0 4px 24px rgba(0, 0, 0, .6); }
+.modal-backdrop.dock .modal h2 { display: flex; align-items: center; gap: 8px; font-size: 1.05rem; }
+.modal-dock { margin-left: auto; min-width: 44px; min-height: 36px; padding: 2px 10px; }
+.modal-backdrop.dock .modal-actions { margin-top: 10px; }
 .err-text { font-size: 1.05rem; line-height: 1.4; }
 .field { display: flex; flex-direction: column; gap: 4px; margin: 8px 0; border: none; padding: 0; }
 .field legend { margin-bottom: 4px; }
@@ -431,3 +438,10 @@ tr.csv-bad td { color: #ff8a7a; }
 .ro-chg { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .ro-chg s { opacity: .6; }
 .ro-tray { margin-left: 3px; font-size: .7rem; padding: 1px 4px; border-radius: 4px; background: rgba(255, 255, 255, .1); color: var(--muted); }
+/* Docked confirm sheets (2026-12-18): compact rows, buttons always visible */
+.modal-backdrop.dock .modal { display: flex; flex-direction: column; overflow: hidden; }
+.modal-backdrop.dock .modal-body { overflow: auto; min-height: 0; }
+.modal-backdrop.dock .ro-group h3 { margin: 6px 0 2px; font-size: .8rem; }
+.modal-backdrop.dock .ro-row { min-height: 40px; padding: 4px 10px; margin: 3px 0; }
+.modal-backdrop.dock .modal h2 { margin-bottom: 4px; }
+.modal-backdrop.dock .modal-dock { min-height: 32px; }
