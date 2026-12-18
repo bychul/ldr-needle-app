@@ -23,9 +23,12 @@ export type SavedCase = {
 
 export const caseKey = (s: CaseState) => `${s.caseCode}|${s.planVersions[0]?.id ?? ''}`;
 
-/** 'post' as soon as any needle of the active plan is implanted, else 'pre'. */
+/**
+ * 'post' as soon as any needle is implanted, else 'pre'. Not tied to the phase: going back to planning after implants
+ * (e.g. to add a needle) must not overwrite the 시술전 copy (AMC-0074, 2026-12-18).
+ */
 export const stageOf = (s: CaseState): SaveStage =>
-  s.phase === 'IMPLANT' && s.slots.some((x) => x.planVersionId === s.activeVersionId && x.implanted) ? 'post' : 'pre';
+  s.slots.some((x) => x.implanted) || Object.values(s.needles).some((n) => n.status === 'IMPLANTED') ? 'post' : 'pre';
 export const savedKey = (s: CaseState, stage: SaveStage = stageOf(s)) => `${caseKey(s)}|${stage}`;
 
 export function isCaseState(x: unknown): x is CaseState {

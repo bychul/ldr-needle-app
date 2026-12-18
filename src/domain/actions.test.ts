@@ -725,7 +725,27 @@ describe('tray-order: only tray-lowering changes', () => {
     s = ok(removePosition(s, slotNo(s, 2).id)); // frees #2 (1 seed, tray 1)
     const p = proposeTrayOrder(s).filter((x) => x.seeds === 1);
     expect(p.every((x) => (Number(x.from) - 1) / 15 >= 1 && Number(x.to) <= 15)).toBe(true);
-    // #22 (tray 2) → #1, and the highest pre-plan 1-seed #21 (tray 2) → freed #2; tray-1 needles stay
-    expect(p.map((x) => `${x.from}>${x.to}`).sort()).toEqual(['21>2', '22>1']);
+    // #22 (tray 2) → #1, and #19 (tray 2, called before #21) → freed #2; tray-1 needles and #21 (last) stay
+    expect(p.map((x) => `${x.from}>${x.to}`).sort()).toEqual(['19>2', '22>1']);
+  });
+  it('exchanges a later-tray needle called before an earlier-tray one (AMC-0074: 2-seed #19 at 화면 7, #14 at 화면 17)', async () => {
+    const { proposeTrayOrder, applyNeedleOrder } = await import('./actions');
+    let s = demo({ preallocate: true });
+    // 2-seed slots: put a tray-2 2-seed needle early and leave a tray-1 one late
+    const two = activeSlots(s).filter((x) => x.seedCount === 2).sort((a, b) => a.displayNumber - b.displayNumber);
+    const spare2 = Object.values(s.needles).find((n) => n.status === 'AVAILABLE' && n.seedCount === 2 && Number(n.id) > 15)!;
+    const early = two[1], late = two.at(-1)!;
+    // late gets the tray-2 spare, early keeps its tray-1 needle → then swap so the tray-2 one is early
+    s = ok(replaceNeedle(s, late.id, spare2.id));
+    s = ok(swapAllocations(s, slotNo(s, early.displayNumber).id, slotNo(s, late.displayNumber).id));
+    expect(slotNo(s, early.displayNumber).assignedPhysicalId).toBe(spare2.id);
+    const lowId = slotNo(s, late.displayNumber).assignedPhysicalId!;
+    const p = proposeTrayOrder(s).filter((x) => x.seeds === 2);
+    expect(p.map((x) => `${x.dn}:${x.from}>${x.to}`)).toEqual([
+      `${early.displayNumber}:${spare2.id}>${lowId}`,
+      `${late.displayNumber}:${lowId}>${spare2.id}`,
+    ]);
+    const r = ok(applyNeedleOrder(s, proposeTrayOrder(s)));
+    expect(proposeTrayOrder(r)).toEqual([]);
   });
 });

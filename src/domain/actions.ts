@@ -299,18 +299,32 @@ export function proposeTrayOrder(s: CaseState): ReorderItem[] {
   for (const [k, g] of groups) {
     const pool = new Set(g.map((x) => x.assignedPhysicalId!));
     for (const n of Object.values(s.needles)) if (n.status === 'AVAILABLE' && kind(n) === k && Number.isFinite(Number(n.id))) pool.add(n.id);
-    // Fewest changes: keep every needle already among the lowest numbers; only a higher one that can move to a lower
-    // tray is exchanged, the freed lower numbers going to them in display order.
-    const target = new Set([...pool].sort((a, b) => Number(a) - Number(b)).slice(0, g.length));
-    const missing = [...target].filter((id) => !g.some((x) => x.assignedPhysicalId === id)).sort((a, b) => Number(a) - Number(b));
-    for (const x of g) {
-      if (target.has(x.assignedPhysicalId!)) continue;
-      const to = missing[0];
-      // Only a move to a lower tray is worth a change (#15 → #9 is the same tray 1).
-      if (!to || (trayOf(to) ?? 0) >= (trayOf(x.assignedPhysicalId!) ?? 0) || checkCompatibility(s.needles[to], x)) continue;
-      missing.shift();
-      out.push({ slotId: x.id, dn: x.displayNumber, hole: x.hole, seeds: x.seedCount, from: x.assignedPhysicalId!, to });
+    // Target (user 2026-12-03, 12-18): the plan uses the lowest-numbered needles, and in display order the trays come
+    // in order — a later-tray needle is never called before an earlier-tray one of the same kind (e.g. #19 at 화면 7
+    // while #14 waits for 화면 17). Fewest changes: a position keeps its needle when its tray is the one wanted there
+    // (same tray is never reshuffled, #15 → #9 is no gain); only the out-of-place positions change, taking the needles
+    // they need tray by tray (their own first, then the lowest spare) in display order.
+    const trayOfId = (id: string) => trayOf(id) ?? 0;
+    const want = [...pool].sort((a, b) => Number(a) - Number(b)).slice(0, g.length).map(trayOfId);
+    const off = g.filter((x, i) => trayOfId(x.assignedPhysicalId!) !== want[i]);
+    if (!off.length) continue;
+    const quota = new Map<number, number>();
+    g.forEach((x, i) => { if (trayOfId(x.assignedPhysicalId!) !== want[i]) quota.set(want[i], (quota.get(want[i]) ?? 0) + 1); });
+    const own = off.map((x) => x.assignedPhysicalId!);
+    const spare = [...pool].filter((id) => !g.some((x) => x.assignedPhysicalId === id));
+    const take: string[] = [];
+    for (const [t, q] of quota) {
+      const cand = [...own.filter((id) => trayOfId(id) === t).sort((a, b) => Number(a) - Number(b)),
+        ...spare.filter((id) => trayOfId(id) === t).sort((a, b) => Number(a) - Number(b))];
+      take.push(...cand.slice(0, q));
     }
+    if (take.length !== off.length) continue;
+    take.sort((a, b) => Number(a) - Number(b));
+    off.forEach((x, i) => {
+      const to = take[i];
+      if (to === x.assignedPhysicalId || checkCompatibility(s.needles[to], x)) return;
+      out.push({ slotId: x.id, dn: x.displayNumber, hole: x.hole, seeds: x.seedCount, from: x.assignedPhysicalId!, to });
+    });
   }
   return out.sort((a, b) => a.seeds - b.seeds || a.dn - b.dn);
 }
