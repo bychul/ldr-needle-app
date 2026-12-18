@@ -9,6 +9,10 @@ import { PlanGrid, type Anchor } from './PlanGrid';
 /** New cases start with this operator (user 2026-12-03); it can be changed in the ⋮ menu. */
 const DEFAULT_OPERATOR = 'Physicist';
 const DRAFT_KEY = 'ldr-needle-app:newcase-draft:v1';
+/** New case codes start with this prefix, so only the serial is typed (user 2026-12-18). */
+const CODE_PREFIX = 'AMC-';
+/** No code yet: empty, or only the prefix. */
+const codeBlank = (c: string) => !c.trim() || c.trim().toUpperCase() === CODE_PREFIX;
 type Draft = { caseCode: string; patientName?: string; patientId?: string; holes: PrePlanHole[]; extras: ExtraOrder[]; qaSeeds: number; sourceModel: string; strength: string; importedFrom?: string };
 /** Strength typed as text (decimal keypad); accepts 0.497 or 0,497. NaN when not a number. */
 const parseStrength = (t: string) => (/^\s*\d*([.,]\d+)?\s*$/.test(t) && /\d/.test(t) ? Number(t.trim().replace(',', '.')) : NaN);
@@ -39,11 +43,11 @@ function loadDraft(current: CaseState): Draft {
         const sourceModel = !d.sourceModel || d.sourceModel === 'DEMO-I125' ? DEFAULT_SOURCE_MODEL : d.sourceModel;
         // Clamp numbers from older drafts (an emptied field was saved as 0 and broke the screen).
         const extras = d.extras.map((x) => ({ seedCount: clampInt(x.seedCount, 1, 6, 1), qty: clampInt(x.qty, 0, 30, 0) }));
-        return { ...d, extras, qaSeeds: clampInt(d.qaSeeds, 0, 50, 5), strength, sourceModel };
+        return { ...d, caseCode: d.caseCode.trim() ? d.caseCode : CODE_PREFIX, extras, qaSeeds: clampInt(d.qaSeeds, 0, 50, 5), strength, sourceModel };
       }
     }
   } catch { /* storage unavailable */ }
-  return { caseCode: '', holes: [], extras: structuredClone(DEFAULT_EXTRAS), qaSeeds: current.qaSeeds?.count ?? 5, sourceModel: current.sourceModel && current.sourceModel !== 'DEMO-I125' ? current.sourceModel : DEFAULT_SOURCE_MODEL, strength: String(current.sourceStrengthU && current.sourceStrengthU !== 0.5 ? current.sourceStrengthU : DEFAULT_STRENGTH_U) };
+  return { caseCode: CODE_PREFIX, holes: [], extras: structuredClone(DEFAULT_EXTRAS), qaSeeds: current.qaSeeds?.count ?? 5, sourceModel: current.sourceModel && current.sourceModel !== 'DEMO-I125' ? current.sourceModel : DEFAULT_SOURCE_MODEL, strength: String(current.sourceStrengthU && current.sourceStrengthU !== 0.5 ? current.sourceStrengthU : DEFAULT_STRENGTH_U) };
 }
 
 /**
@@ -65,12 +69,12 @@ export function NewCaseScreen({ current, onCreate, onCancel, onOpenSaved }: { cu
     try { localStorage.setItem(DRAFT_KEY, JSON.stringify(d)); } catch { /* ignore */ }
   }, [d]);
 
-  const preview = useMemo(() => buildCase({ caseCode: d.caseCode || 'NEW', holes: d.holes, importedFrom: d.importedFrom, extras: d.extras, qaSeeds: d.qaSeeds, sourceModel: d.sourceModel, sourceStrengthU: DEFAULT_STRENGTH_U }), [d]); // preview only; the real strength is validated below
+  const preview = useMemo(() => buildCase({ caseCode: codeBlank(d.caseCode) ? 'NEW' : d.caseCode, holes: d.holes, importedFrom: d.importedFrom, extras: d.extras, qaSeeds: d.qaSeeds, sourceModel: d.sourceModel, sourceStrengthU: DEFAULT_STRENGTH_U }), [d]); // preview only; the real strength is validated below
   const slots = activeSlots(preview).sort((a, b) => a.displayNumber - b.displayNumber);
   const strengthU = parseStrength(d.strength);
   const strengthOk = strengthU >= STRENGTH_RANGE_U.min - 1e-9 && strengthU <= STRENGTH_RANGE_U.max + 1e-9;
   const input = { caseCode: d.caseCode, patientName: d.patientName, patientId: d.patientId, holes: d.holes, extras: d.extras, qaSeeds: d.qaSeeds, sourceModel: d.sourceModel, sourceStrengthU: strengthU, importedFrom: d.importedFrom };
-  const errs = validateNewCase(input);
+  const errs = [...(codeBlank(d.caseCode) && d.caseCode.trim() ? [`Case code: ${CODE_PREFIX} 뒤에 일련번호를 입력하세요`] : []), ...validateNewCase(input)];
   const t = totals(preview);
   const byCount = SEEDS.map((k) => ({ k, n: d.holes.filter((h) => h.seedCount === k).length })).filter((x) => x.n);
   const preSeeds = d.holes.reduce((a, h) => a + h.seedCount, 0);
@@ -111,7 +115,7 @@ export function NewCaseScreen({ current, onCreate, onCancel, onOpenSaved }: { cu
         <div className="panel nc-form">
           <h3>새 케이스 등록</h3>
           <label className="nc-field">케이스 코드
-            <input value={d.caseCode} maxLength={24} placeholder="예: OR-2026-001" onChange={(e) => setD((x) => ({ ...x, caseCode: e.target.value }))} aria-label="Case code" />
+            <input value={d.caseCode} maxLength={24} placeholder="예: AMC-0075" onFocus={(e) => { const el = e.currentTarget; requestAnimationFrame(() => el.setSelectionRange(el.value.length, el.value.length)); }} onChange={(e) => setD((x) => ({ ...x, caseCode: e.target.value }))} aria-label="Case code" />
           </label>
           <div className="muted small">영문/숫자/.-_ 만 허용.</div>
           <div className="nc-row nc-patient">
@@ -155,7 +159,7 @@ export function NewCaseScreen({ current, onCreate, onCancel, onOpenSaved }: { cu
         </div>
         <div className="panel">
           <div className="nc-total">총 {t.totalNeedles} needles · {t.totalImplantSeeds} implant seeds (+ QA {d.qaSeeds})</div>
-          {errs.length > 0 && d.caseCode !== '' && <ul className="recon">{errs.map((e) => <li key={e} className="rk-IMPLANTED_ORPHAN">{e}</li>)}</ul>}
+          {errs.length > 0 && !codeBlank(d.caseCode) && <ul className="recon">{errs.map((e) => <li key={e} className="rk-IMPLANTED_ORPHAN">{e}</li>)}</ul>}
           <div className="row-flex">
             <button onClick={onCancel}>취소</button>
             <button className="primary" disabled={errs.length > 0} onClick={() => setConfirm(true)}>케이스 시작…</button>
@@ -171,7 +175,7 @@ export function NewCaseScreen({ current, onCreate, onCancel, onOpenSaved }: { cu
               ...x, holes: csv.r.holes, importedFrom: csv.name,
               ...(m.patientName ? { patientName: m.patientName } : {}),
               ...(m.patientId ? { patientId: m.patientId } : {}),
-              ...(code && !x.caseCode.trim() ? { caseCode: code } : {}),
+              ...(code && codeBlank(x.caseCode) ? { caseCode: code } : {}),
               ...(m.sourceModel ? { sourceModel: m.sourceModel } : {}),
               ...(m.strengthU !== undefined ? { strength: String(m.strengthU) } : {}),
             }));
@@ -184,7 +188,7 @@ export function NewCaseScreen({ current, onCreate, onCancel, onOpenSaved }: { cu
             <p className="small">적용하면 채워지는 항목: {[
               csv.r.meta.patientName && <>환자 <b className="cb-patient">{csv.r.meta.patientName}</b></>,
               csv.r.meta.patientId && <>ID <b className="cb-patient">{csv.r.meta.patientId}</b></>,
-              !d.caseCode.trim() && caseCodeFromStudy(csv.r.meta.studyName) && <>케이스 코드 <b>{caseCodeFromStudy(csv.r.meta.studyName)}</b></>,
+              codeBlank(d.caseCode) && caseCodeFromStudy(csv.r.meta.studyName) && <>케이스 코드 <b>{caseCodeFromStudy(csv.r.meta.studyName)}</b></>,
               csv.r.meta.sourceModel && <>Source <b>{csv.r.meta.sourceModel}</b></>,
               csv.r.meta.strengthU !== undefined && <>Strength <b>{csv.r.meta.strengthU} U</b></>,
             ].filter(Boolean).map((x, i) => <span key={i}>{i ? ' · ' : ''}{x}</span>)}</p>
