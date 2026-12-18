@@ -121,7 +121,7 @@ input, select, textarea { font: inherit; color: var(--text); background: #0b0e12
 .modal h2 { margin: 0 0 8px; font-size: 1.2rem; }
 .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
 .modal-backdrop.dock { background: rgba(0, 0, 0, .15); padding: 8px; }
-.modal-backdrop.dock.bottom { align-items: flex-end; }
+.modal-backdrop.dock.under { align-items: flex-start; padding-top: 0; }
 .modal-backdrop.dock.top { align-items: flex-start; }
 .modal-backdrop.dock .modal { width: min(640px, 100%); max-height: 45vh; padding: 12px 14px; box-shadow: 0 4px 24px rgba(0, 0, 0, .6); }
 .modal-backdrop.dock .modal h2 { display: flex; align-items: center; gap: 8px; font-size: 1.05rem; }
@@ -445,3 +445,7 @@ tr.csv-bad td { color: #ff8a7a; }
 .modal-backdrop.dock .ro-row { min-height: 40px; padding: 4px 10px; margin: 3px 0; }
 .modal-backdrop.dock .modal h2 { margin-bottom: 4px; }
 .modal-backdrop.dock .modal-dock { min-height: 32px; }
+.ro-list { display: flex; flex-direction: column; gap: 6px; }
+.ro-item { display: flex; align-items: center; gap: 12px; padding: 6px 12px; border: 1px solid var(--line, #333); border-radius: 10px; font-size: 1.25rem; font-variant-numeric: tabular-nums; }
+.ro-item .ro-seed { font-size: .85rem; color: var(--muted); min-width: 52px; }
+.ro-item .ro-op { color: var(--muted); }
