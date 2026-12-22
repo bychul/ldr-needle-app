@@ -1,15 +1,38 @@
-// VariSeed plan PDF → anonymized "AMC-xxxx.pdf" for seed source ordering.
+// VariSeed plan PDF → anonymized "AMC-xxxx.pdf" for seed source ordering, plus "AMC-xxxx.txt"
+// (Source Location Export format) for ＋ 새 케이스 등록 in the app.
 // Everything happens on this device: the file is read, rewritten and checked in the browser.
 import { StrictMode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import * as pdfjs from 'pdfjs-dist';
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { analyze, anonymize, caseCodeFromFileName, verify, type Analysis, type Check, type PdfJsLike } from './redact';
+import { sourceLocationFromPdf } from './sourceLocation';
+import { parseSourceLocationTxt } from '../domain/csv';
 import './anonymize.css';
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
 
-interface Out { bytes: Uint8Array; checks: Check[]; previews: string[]; replaced: number; fileName: string }
+interface Txt { text: string; fileName: string; checks: Check[]; warnings: string[]; needles: number; seeds: number }
+interface Out { bytes: Uint8Array; checks: Check[]; previews: string[]; replaced: number; fileName: string; txt: Txt | null; txtError: string }
+
+/** Source Location .txt from the whole original PDF, checked with the app's own importer. */
+async function makeTxt(bytes: Uint8Array, o: { name: string; pid: string; code: string }): Promise<Txt> {
+  const r = await sourceLocationFromPdf(bytes, o.code);
+  const p = parseSourceLocationTxt(r.txt);
+  const flat = (s: string) => s.replace(/[\s,.\-_]+/g, '').toUpperCase();
+  const hay = flat(r.txt);
+  const words = new Set(r.txt.toUpperCase().split(/[^A-Z0-9가-힣]+/));
+  const leaks = [
+    ...[o.name, o.pid].filter((x) => flat(x).length >= 2 && hay.includes(flat(x))),
+    ...o.name.toUpperCase().split(/[^A-Z0-9가-힣]+/).filter((w) => w.length >= 2 && words.has(w)),
+  ];
+  const checks: Check[] = [
+    { ok: !leaks.length, label: '이름·등록번호가 들어 있지 않음', detail: leaks.length ? `발견: ${leaks.join(', ')}` : undefined },
+    { ok: !p.errors.length, label: '앱의 새 케이스 가져오기로 읽힘', detail: p.errors.length ? p.errors.slice(0, 3).join(' / ') : `니들 ${p.holes.length}개` },
+    { ok: Number.isNaN(r.headerSources) || r.headerSources === r.totalSeeds, label: 'seed 수가 PDF의 Sources와 같음', detail: `${r.totalSeeds} / ${Number.isNaN(r.headerSources) ? '?' : r.headerSources}` },
+  ];
+  return { text: r.txt, fileName: `${o.code.trim()}.txt`, checks, warnings: r.warnings, needles: r.needles.length, seeds: r.totalSeeds };
+}
 
 async function renderPages(bytes: Uint8Array): Promise<string[]> {
   const task = pdfjs.getDocument({ data: bytes.slice() });
@@ -44,7 +67,9 @@ function App() {
       const r = await anonymize(bytes, { name: o.name, pid: o.pid, code: o.code, keepCount: o.keep });
       const checks = await verify(pdfjs as unknown as PdfJsLike, r.bytes, { name: o.name, pid: o.pid, code: o.code, pages: r.pages });
       const previews = await renderPages(r.bytes);
-      setOut({ bytes: r.bytes, checks, previews, replaced: r.replaced, fileName: `${o.code.trim()}.pdf` });
+      let txt: Txt | null = null, txtError = '';
+      try { txt = await makeTxt(bytes, o); } catch (e) { txtError = e instanceof Error ? e.message : String(e); }
+      setOut({ bytes: r.bytes, checks, previews, replaced: r.replaced, fileName: `${o.code.trim()}.pdf`, txt, txtError });
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -73,17 +98,24 @@ function App() {
   };
 
   const allOk = !!out && out.checks.every((c) => c.ok);
+  const txtOk = !!out?.txt && out.txt.checks.every((c) => c.ok);
   const blob = () => new Blob([out!.bytes.slice().buffer], { type: 'application/pdf' });
-  const save = () => {
-    const url = URL.createObjectURL(blob());
+  const txtBlob = () => new Blob([out!.txt!.text], { type: 'text/plain' });
+  const download = (b: Blob, fileName: string) => {
+    const url = URL.createObjectURL(b);
     const a = document.createElement('a');
-    a.href = url; a.download = out!.fileName;
+    a.href = url; a.download = fileName;
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 10_000);
   };
-  const shareFile = () => (out ? new File([blob()], out.fileName, { type: 'application/pdf' }) : null);
-  const canShare = (() => { try { const f = shareFile(); return !!f && !!navigator.canShare?.({ files: [f] }); } catch { return false; } })();
-  const share = () => { const f = shareFile(); if (f) navigator.share({ files: [f], title: out!.fileName }).catch(() => {}); };
+  const save = () => download(blob(), out!.fileName);
+  const saveTxt = () => download(txtBlob(), out!.txt!.fileName);
+  const shareFiles = () => (out ? [
+    ...(allOk ? [new File([blob()], out.fileName, { type: 'application/pdf' })] : []),
+    ...(txtOk ? [new File([txtBlob()], out.txt!.fileName, { type: 'text/plain' })] : []),
+  ] : []);
+  const canShare = (() => { try { const f = shareFiles(); return f.length > 0 && !!navigator.canShare?.({ files: f }); } catch { return false; } })();
+  const share = () => { const f = shareFiles(); if (f.length) navigator.share({ files: f, title: out!.fileName }).catch(() => {}); };
 
   return (
     <div className="an">
@@ -93,6 +125,7 @@ function App() {
       </header>
       <p className="muted small">
         VariSeed plan PDF에서 환자 이름과 등록번호를 케이스 번호로 바꾸고, 첫 쪽부터 Needle Loading Report까지만 남깁니다.
+        같은 PDF로 앱의 ＋ 새 케이스 등록에 쓰는 Source Location 파일(.txt)도 만듭니다.
         파일은 이 기기 안에서만 처리되고 어디로도 전송되지 않습니다.
       </p>
 
@@ -130,9 +163,18 @@ function App() {
           <ul className="checks">
             {out.checks.map((c, k) => <li key={k} className={c.ok ? 'ok' : 'bad'}>{c.ok ? '✓' : '✗'} {c.label}{c.detail ? ` (${c.detail})` : ''}</li>)}
           </ul>
+          <h2 className="sub">{out.txt ? (txtOk ? '✅' : '⛔') : '⛔'} Source Location 파일 {out.txt ? `(니들 ${out.txt.needles}개 · seed ${out.txt.seeds}개)` : ''}</h2>
+          {out.txtError && <p className="err">만들지 못했습니다: {out.txtError}</p>}
+          {out.txt && (
+            <ul className="checks">
+              {out.txt.checks.map((c, k) => <li key={k} className={c.ok ? 'ok' : 'bad'}>{c.ok ? '✓' : '✗'} {c.label}{c.detail ? ` (${c.detail})` : ''}</li>)}
+              {out.txt.warnings.map((w, k) => <li key={`w${k}`} className="warn">⚠ {w}</li>)}
+            </ul>
+          )}
           <div className="actions">
             <button className="primary" disabled={!allOk} onClick={save}>💾 {out.fileName} 저장</button>
-            {canShare && <button disabled={!allOk} onClick={share}>📤 공유</button>}
+            {out.txt && <button className="primary" disabled={!txtOk} onClick={saveTxt}>💾 {out.txt.fileName} 저장</button>}
+            {canShare && <button onClick={share}>📤 공유</button>}
           </div>
           <div className="previews">
             {out.previews.map((u, k) => <img key={k} src={u} alt={`${k + 1}쪽 미리보기`} />)}
