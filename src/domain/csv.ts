@@ -6,7 +6,7 @@ import { parseHole } from './template';
 
 export type CsvPlanRow = { line: number; needle: number; hole: string; seedCount: number; retractionCm?: number; errors: string[] };
 /** Extra facts read from a Source Location Export (used to prefill the new-case form). */
-export type PlanFileMeta = { patientName?: string; patientId?: string; studyName?: string; studyDate?: string; sourceModel?: string; strengthU?: number };
+export type PlanFileMeta = { caseCode?: string; patientName?: string; patientId?: string; studyName?: string; studyDate?: string; sourceModel?: string; strengthU?: number };
 export type CsvPlanResult = { rows: CsvPlanRow[]; errors: string[]; warnings: string[]; holes: PrePlanHole[]; meta?: PlanFileMeta; kind?: 'txt' | 'csv' };
 type RawRow = { line: number; needle: string; hole: string; seeds: string; retraction?: string };
 
@@ -153,6 +153,8 @@ export function parseSourceLocationTxt(text: string): CsvPlanResult {
   if (name) meta.patientName = name;
   const pid = kv.get('Patient ID (Clinic)') || kv.get('Patient ID (Other)');
   if (pid) meta.patientId = pid;
+  const cc = normCaseCode(kv.get('Case Code') ?? '');
+  if (cc) meta.caseCode = cc;
   if (kv.get('Name')) meta.studyName = kv.get('Name');
   if (kv.get('Creation Date')) meta.studyDate = kv.get('Creation Date');
   if (types.length === 1) meta.sourceModel = types[0].replace(/^I-125\b/i, 'I125');
@@ -162,6 +164,17 @@ export function parseSourceLocationTxt(text: string): CsvPlanResult {
   else if (acts.length > 1) warnings.push(`Seed activity differs between seeds (${acts.join(', ')}) — strength not filled in`);
   else if (units && !/^u$/i.test(units)) warnings.push(`Activity units are ${units}, not U — strength not filled in`);
   return { ...r, meta, kind: 'txt' };
+}
+
+/** "AMC-0075" / "AMC 75" / "RO-75" → "AMC-0075" ('' if not a case number). */
+export function normCaseCode(s: string): string {
+  const m = /^\s*(?:AMC|RO)[-_ ]?(\d{1,4})\s*$/i.exec(s);
+  return m ? `AMC-${m[1].padStart(4, '0')}` : '';
+}
+/** Case code from a plan file name: "AMC-0075.txt", "RO-75.txt" → "AMC-0075". */
+export function caseCodeFromPlanFileName(fileName: string): string {
+  const m = /(?:^|[^A-Za-z])((?:AMC|RO)[-_ ]?\d{1,4})(?!\d)/i.exec(fileName.replace(/\.[^.]+$/, ''));
+  return m ? normCaseCode(m[1]) : '';
 }
 
 /** Case code suggestion from the VariSeed study name: "20261130 US SIM(RE) (app)" → "20261130_US_SIMRE_app". */

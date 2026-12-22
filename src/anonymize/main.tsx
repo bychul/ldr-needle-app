@@ -15,19 +15,14 @@ pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
 interface Txt { text: string; fileName: string; checks: Check[]; warnings: string[]; needles: number; seeds: number }
 interface Out { bytes: Uint8Array; checks: Check[]; previews: string[]; replaced: number; fileName: string; txt: Txt | null; txtError: string }
 
-/** Source Location .txt from the whole original PDF, checked with the app's own importer. */
-async function makeTxt(bytes: Uint8Array, o: { name: string; pid: string; code: string }): Promise<Txt> {
+/** Source Location .txt from the whole original PDF (keeps the patient info), checked with the app's own importer. */
+async function makeTxt(bytes: Uint8Array, o: { code: string }): Promise<Txt> {
   const r = await sourceLocationFromPdf(bytes, o.code);
   const p = parseSourceLocationTxt(r.txt);
   const flat = (s: string) => s.replace(/[\s,.\-_]+/g, '').toUpperCase();
-  const hay = flat(r.txt);
-  const words = new Set(r.txt.toUpperCase().split(/[^A-Z0-9가-힣]+/));
-  const leaks = [
-    ...[o.name, o.pid].filter((x) => flat(x).length >= 2 && hay.includes(flat(x))),
-    ...o.name.toUpperCase().split(/[^A-Z0-9가-힣]+/).filter((w) => w.length >= 2 && words.has(w)),
-  ];
   const checks: Check[] = [
-    { ok: !leaks.length, label: '이름·등록번호가 들어 있지 않음', detail: leaks.length ? `발견: ${leaks.join(', ')}` : undefined },
+    { ok: !!r.patientId && p.meta?.patientId === r.patientId && flat(p.meta?.patientName ?? '') === flat(r.patientName), label: '환자 이름·ID가 PDF와 같음', detail: p.meta?.patientName ? `${p.meta.patientName} · ${p.meta.patientId ?? '?'}` : '없음' },
+    { ok: p.meta?.caseCode === o.code.trim(), label: `케이스 코드 ${o.code.trim()}` },
     { ok: !p.errors.length, label: '앱의 새 케이스 가져오기로 읽힘', detail: p.errors.length ? p.errors.slice(0, 3).join(' / ') : `니들 ${p.holes.length}개` },
     { ok: Number.isNaN(r.headerSources) || r.headerSources === r.totalSeeds, label: 'seed 수가 PDF의 Sources와 같음', detail: `${r.totalSeeds} / ${Number.isNaN(r.headerSources) ? '?' : r.headerSources}` },
   ];
@@ -68,7 +63,7 @@ function App() {
       const checks = await verify(pdfjs as unknown as PdfJsLike, r.bytes, { name: o.name, pid: o.pid, code: o.code, pages: r.pages });
       const previews = await renderPages(r.bytes);
       let txt: Txt | null = null, txtError = '';
-      try { txt = await makeTxt(bytes, o); } catch (e) { txtError = e instanceof Error ? e.message : String(e); }
+      try { txt = await makeTxt(bytes, { code: o.code }); } catch (e) { txtError = e instanceof Error ? e.message : String(e); }
       setOut({ bytes: r.bytes, checks, previews, replaced: r.replaced, fileName: `${o.code.trim()}.pdf`, txt, txtError });
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -125,7 +120,7 @@ function App() {
       </header>
       <p className="muted small">
         VariSeed plan PDF에서 환자 이름과 등록번호를 케이스 번호로 바꾸고, 첫 쪽부터 Needle Loading Report까지만 남깁니다.
-        같은 PDF로 앱의 ＋ 새 케이스 등록에 쓰는 Source Location 파일(.txt)도 만듭니다.
+        같은 PDF로 앱의 ＋ 새 케이스 등록에 쓰는 Source Location 파일(.txt)도 만듭니다. 이 파일에는 환자 이름·ID가 그대로 들어가므로 외부로 보내지 마세요.
         파일은 이 기기 안에서만 처리되고 어디로도 전송되지 않습니다.
       </p>
 

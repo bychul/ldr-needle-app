@@ -15,9 +15,10 @@ describe('Source Location .txt from the plan PDF', () => {
     const p = parseSourceLocationTxt(r.txt);
     expect(p.errors).toEqual([]);
     expect(p.holes.map((h) => [h.displayNumber, h.hole, h.seedCount, h.retractionMm])).toEqual([[1, 'c3.0', 1, 10], [2, 'D2.0', 2, 5], [3, 'e1.5', 3, 0]]);
-    expect(p.meta).toMatchObject({ patientName: 'AMC-0099', patientId: 'AMC-0099', studyName: '20261202 US SIM', strengthU: 0.497 });
-    expect(r.txt).not.toContain(PID);
-    for (const w of NAME.split(/\W+/)) expect(r.txt.toUpperCase()).not.toMatch(new RegExp(`\\b${w}\\b`));
+    // Patient Info is kept as printed in the PDF (only the ordering PDF is anonymized); the case code rides along.
+    expect(p.meta).toMatchObject({ caseCode: 'AMC-0099', patientName: 'HONG GIL DONG', patientId: PID, studyName: '20261202 US SIM', strengthU: 0.497 });
+    expect(r.txt).toContain('Last Name;HONG\r\nFirst Name;GIL DONG\r\n');
+    expect([r.patientName, r.patientId]).toEqual([NAME, PID]);
     expect(r.txt).toContain(';;3;e;1.5;0.00;;I-125 (2301);0.497;;;3.00');
   });
 

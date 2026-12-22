@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { activeSlots, totals } from './actions';
-import { caseCodeFromStudy, parsePlanCsv, parsePlanFile } from './csv';
+import { caseCodeFromPlanFileName, caseCodeFromStudy, normCaseCode, parsePlanCsv, parsePlanFile, parseSourceLocationTxt } from './csv';
 import { buildCase, DEFAULT_EXTRAS, validateNewCase } from './demo';
 
 // Synthetic VariSeed needle export (BOM + CRLF) — invented geometry, not a patient plan.
@@ -85,5 +85,21 @@ describe('default extra order', () => {
     const s = buildCase({ caseCode: 'EXTRA-TEST', holes: [{ hole: 'C3.0', seedCount: 2, retractionMm: 0 }, { hole: 'D3.0', seedCount: 3, retractionMm: 0 }], extras: DEFAULT_EXTRAS });
     const extra = Object.values(s.needles).filter((n) => n.origin === 'EXTRA').map((n) => [n.id, n.seedCount]);
     expect(extra).toEqual([['3', 1], ['4', 1], ['5', 1], ['6', 2], ['7', 2]]);
+  });
+});
+
+describe('case code for a VariSeed file (new case → AMC-xxxx)', () => {
+  it('from the "Case Code" line written by the PDF anonymizer', () => {
+    const txt = TXT.replace('Application ID;VariSeed 9.0', 'Application ID;VariSeed 9.0\r\nCase Code;AMC-0075');
+    expect(parseSourceLocationTxt(txt).meta?.caseCode).toBe('AMC-0075');
+    expect(parseSourceLocationTxt(TXT).meta?.caseCode).toBeUndefined();
+  });
+  it('from the file name', () => {
+    expect(caseCodeFromPlanFileName('AMC-0075.txt')).toBe('AMC-0075');
+    expect(caseCodeFromPlanFileName('RO-75.txt')).toBe('AMC-0075');
+    expect(caseCodeFromPlanFileName('ro_1234 export.txt')).toBe('AMC-1234');
+    expect(caseCodeFromPlanFileName('20261202 plan.txt')).toBe('');
+    expect(caseCodeFromPlanFileName('PRO-75.txt')).toBe('');
+    expect(normCaseCode('amc 7')).toBe('AMC-0007');
   });
 });

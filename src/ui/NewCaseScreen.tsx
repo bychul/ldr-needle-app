@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { activeSlots, totals } from '../domain/actions';
-import { caseCodeFromStudy, parsePlanFile, type CsvPlanResult } from '../domain/csv';
+import { caseCodeFromPlanFileName, parsePlanFile, type CsvPlanResult } from '../domain/csv';
 import { buildCase, DEFAULT_EXTRAS, DEFAULT_SOURCE_MODEL, DEFAULT_STRENGTH_U, STRENGTH_RANGE_U, validateNewCase, type ExtraOrder, type PrePlanHole } from '../domain/demo';
 import type { CaseState } from '../domain/types';
 import { Modal } from './Modal';
@@ -60,6 +60,8 @@ export function NewCaseScreen({ current, onCreate, onCancel, onOpenSaved }: { cu
   const [confirm, setConfirm] = useState(false);
   const [csv, setCsv] = useState<{ name: string; r: CsvPlanResult } | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  // Case code for a VariSeed file: "Case Code" line (from the PDF anonymizer), else the file name (AMC-0075.txt / RO-75.txt).
+  const importCode = csv ? csv.r.meta?.caseCode || caseCodeFromPlanFileName(csv.name) : '';
   const readCsv = (f?: File) => {
     if (!f) return;
     f.text().then((text) => setCsv({ name: f.name, r: parsePlanFile(text) }), () => setCsv({ name: f.name, r: { rows: [], errors: ['Could not read the file'], warnings: [], holes: [] } }));
@@ -170,12 +172,13 @@ export function NewCaseScreen({ current, onCreate, onCancel, onOpenSaved }: { cu
         <Modal title={`파일 검토: ${csv.name}`} tone={csv.r.errors.length ? 'warn' : undefined} onClose={() => setCsv(null)}
           actions={<><button onClick={() => setCsv(null)}>취소</button><button className="primary" disabled={csv.r.errors.length > 0} onClick={() => {
             const m = csv.r.meta ?? {};
-            const code = caseCodeFromStudy(m.studyName);
+            const code = importCode;
+            // VariSeed file: case code AMC-xxxx, patient from Patient Info, extras back to 1-seed × 3 → 2-seed × 2.
             setD((x) => ({
-              ...x, holes: csv.r.holes, importedFrom: csv.name,
+              ...x, holes: csv.r.holes, importedFrom: csv.name, extras: structuredClone(DEFAULT_EXTRAS),
               ...(m.patientName ? { patientName: m.patientName } : {}),
               ...(m.patientId ? { patientId: m.patientId } : {}),
-              ...(code && codeBlank(x.caseCode) ? { caseCode: code } : {}),
+              ...(code ? { caseCode: code } : {}),
               ...(m.sourceModel ? { sourceModel: m.sourceModel } : {}),
               ...(m.strengthU !== undefined ? { strength: String(m.strengthU) } : {}),
             }));
@@ -188,7 +191,8 @@ export function NewCaseScreen({ current, onCreate, onCancel, onOpenSaved }: { cu
             <p className="small">적용하면 채워지는 항목: {[
               csv.r.meta.patientName && <>환자 <b className="cb-patient">{csv.r.meta.patientName}</b></>,
               csv.r.meta.patientId && <>ID <b className="cb-patient">{csv.r.meta.patientId}</b></>,
-              codeBlank(d.caseCode) && caseCodeFromStudy(csv.r.meta.studyName) && <>케이스 코드 <b>{caseCodeFromStudy(csv.r.meta.studyName)}</b></>,
+              importCode && <>케이스 코드 <b>{importCode}</b></>,
+              <>Extra <b>1 seed × {DEFAULT_EXTRAS.find((e) => e.seedCount === 1)?.qty ?? 0} → 2 seed × {DEFAULT_EXTRAS.find((e) => e.seedCount === 2)?.qty ?? 0}</b></>,
               csv.r.meta.sourceModel && <>Source <b>{csv.r.meta.sourceModel}</b></>,
               csv.r.meta.strengthU !== undefined && <>Strength <b>{csv.r.meta.strengthU} U</b></>,
             ].filter(Boolean).map((x, i) => <span key={i}>{i ? ' · ' : ''}{x}</span>)}</p>

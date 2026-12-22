@@ -71,7 +71,7 @@ npm run build:single   # dist-single/index.html : 단일 파일 미리보기
 3. 첫 쪽부터 마지막 **Needle Loading Report** 쪽까지만 남기고, 이름·등록번호 글자 자체를 케이스 번호로 바꿉니다(가림 상자 아님). 문서 제목/작성자 정보도 지웁니다.
 4. 결과 PDF를 pdf.js로 다시 열어 글자를 추출해, 이름(전체·각 부분)과 등록번호가 없는지 검사합니다. 검사를 통과해야 `AMC-0075.pdf`로 저장(또는 공유)할 수 있습니다.
 
-5. 같은 PDF로 **Source Location 파일**(`AMC-0075.txt`, VariSeed Source Location Export 형식)도 만듭니다. 이름·등록번호 자리에는 케이스 번호가 들어가고, Needle Loading Report 표(니들 번호·hole·retraction·seed 수)와 seed별 위치(Z)를 옮깁니다. PDF에 seed X/Y 좌표가 없어 X/Y 칸은 비워 둡니다(앱은 쓰지 않음). 앱의 가져오기로 읽히는지, seed 수가 PDF의 Sources와 같은지 검사한 뒤 저장할 수 있고, 앱 ⋮ → ＋ 새 케이스 등록에서 바로 불러옵니다.
+5. 같은 PDF로 **Source Location 파일**(`AMC-0075.txt`, VariSeed Source Location Export 형식)도 만듭니다. Patient Info(이름·ID)는 PDF에 있는 그대로 넣고(익명화는 PDF에만 적용), `Case Code;AMC-0075` 줄을 추가합니다. Needle Loading Report 표(니들 번호·hole·retraction·seed 수)와 seed별 위치(Z)를 옮깁니다. PDF에 seed X/Y 좌표가 없어 X/Y 칸은 비워 둡니다(앱은 쓰지 않음). 앱의 가져오기로 읽히는지, seed 수가 PDF의 Sources와 같은지 검사한 뒤 저장할 수 있고, 앱 ⋮ → ＋ 새 케이스 등록 → 📄 VariSeed 파일 불러오기로 열면 케이스 코드는 AMC-0075(Case Code 줄, 없으면 파일 이름 AMC-/RO- 번호), 환자 이름·ID는 Patient Info에서 채우고, Extra는 1 seed × 3 → 2 seed × 2로 맞춥니다. 이 .txt에는 환자 정보가 있으므로 외부로 보내지 마세요.
 
 파일은 브라우저 안에서만 처리되고 서버로 전송되지 않습니다. 코드: `src/anonymize/` (테스트는 합성 PDF만 사용).
 
