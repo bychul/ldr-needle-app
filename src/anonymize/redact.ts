@@ -474,3 +474,5 @@ export async function verify(pdfjs: PdfJsLike, out: Uint8Array, o: { name: strin
   checks.push({ ok: doc.numPages === o.pages, label: `${o.pages}쪽만 포함`, detail: `${doc.numPages}쪽` });
   return checks;
 }
+/** Positioned text runs of one page. */
+export const pageRuns = (doc: PDFDocument, p: number): TextRun[] => textRuns(parseContent(pageContent(doc, p)), pageFonts(doc, p));

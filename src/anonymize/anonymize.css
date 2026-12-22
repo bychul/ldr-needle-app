@@ -36,3 +36,5 @@ input, select { background: #0b0e12; border: 1px solid var(--line); border-radiu
 .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
 .previews { display: grid; gap: 10px; }
 .previews img { width: 100%; background: #fff; border-radius: 4px; }
+.checks .warn { color: #ffb02e; }
+h2.sub { margin-top: 14px; }
