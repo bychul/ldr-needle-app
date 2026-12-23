@@ -15,6 +15,8 @@ function needleLine(o: O): string {
   return parts.join(' · ');
 }
 
+const sideText = (side: unknown) => (side === 'L' ? 'Rt' : 'Lt');
+
 const renumbered = (r: unknown) => {
   if (!isObj(r)) return '';
   const e = Object.entries(r);
@@ -49,6 +51,10 @@ export function auditText(action: string, x: unknown): string {
   if (isObj(x.fromSlot)) out.push(`(원래 ${needleLine(x.fromSlot)})`);
   if (typeof x.status === 'string' && !('slot' in x && x.status === 'RESERVED')) out.push(x.status === 'IMPLANTED' ? '이식됨' : x.status);
   if (Array.isArray(x.topUp)) out.push(`보충(${(x.topUp as unknown[]).map((n) => `#${String(n)}`).join(', ')} 위)`);
+  if (isObj(x.anchorChange) && isObj(x.anchorChange.from)) {
+    const { from, to } = x.anchorChange as { from: O; to: unknown };
+    out.push(isObj(to) ? `⚓${sideText(from.side)}${to.side === from.side ? '' : ` → ⚓${sideText(to.side)}`} ${String(to.hole)}` : `⚓${sideText(from.side)} 앵커 해제`);
+  }
   const rn = renumbered(x.renumbered);
   if (rn) out.push(rn);
   if (out.length) return out.join(' · ');

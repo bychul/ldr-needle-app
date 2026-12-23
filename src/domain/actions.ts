@@ -85,7 +85,14 @@ export function setPhase(s: CaseState, phase: 'PLANNING' | 'IMPLANT'): Result {
   if (phase === 'IMPLANT') {
     // Anchoring needles are chosen by the operator in the planning phase (user 2026-12-01); keep those whose holes remain.
     const holes = new Set(activeSlots(s).map((x) => x.hole));
-    next.anchors = (s.anchors ?? []).filter((a) => holes.has(a.hole));
+    const wrong = misplacedAnchors(s);
+    if (wrong.length) return fail('INVALID_INPUT', `앵커 위치와 Rt/Lt가 맞지 않습니다: ${wrong.map((a) => `⚓${anchorSideLabel(a.side)} ${a.hole}`).join(', ')}. 그 니들의 앵커 체크를 해제하고 다시 지정하세요.`);
+    const kept = (s.anchors ?? []).filter((a) => holes.has(a.hole));
+    // An anchor already inserted is in the patient: never dropped or blocked, only its Rt/Lt label is corrected.
+    next.anchors = kept.map((a) => {
+      const side = anchorSideFor(a.hole);
+      return side && side !== a.side && !kept.some((o) => o.side === side) ? { ...a, side } : a;
+    });
   }
   audit(next, phase === 'IMPLANT' ? 'FINAL_PLAN_CONFIRMED' : 'RETURN_TO_PLANNING', { phase: s.phase ?? 'PLANNING' }, { phase, finalPlan, anchors: next.anchors, summary: planSummary(s).bySeed.map((b) => ({ seeds: b.seedCount, positions: b.positions, left: b.available.length })) });
   next.undoStack = [];
@@ -534,12 +541,24 @@ export function anchorSideFor(hole: string): 'L' | 'R' | undefined {
   return p.x < 0 ? 'L' : 'R';
 }
 
+/** Planned anchors whose Rt/Lt does not match their column (cases saved before 2026-12-23 may hold them). */
+export const misplacedAnchors = (s: CaseState): AnchorNeedle[] => {
+  const holes = new Set(activeSlots(s).map((x) => x.hole));
+  return (s.anchors ?? []).filter((a) => a.status === 'PLANNED' && holes.has(a.hole) && anchorSideFor(a.hole) !== a.side);
+};
+
 /**
  * Planning phase (user 2026-12-01): mark / unmark the needle at a hole as an anchoring needle. Rt/Lt follows the
  * column (anchorSideFor); marking a second one on the same side replaces the first. Undoable.
  */
 export function toggleAnchor(s: CaseState, hole: string): Result {
   if ((s.phase ?? 'PLANNING') !== 'PLANNING') return fail('INVALID_INPUT', 'Anchoring needles are chosen in the planning phase');
+  const marked = (s.anchors ?? []).find((a) => a.hole === hole);
+  if (marked) { // untick, also when its stored side is wrong or the hole is on D
+    const next = clone(s);
+    next.anchors = (s.anchors ?? []).filter((a) => a.hole !== hole);
+    return { ok: true, state: commitUndoable(s, next, 'ANCHOR_CLEAR', { side: marked.side, hole }, { side: marked.side, hole: null }) };
+  }
   const side = anchorSideFor(hole);
   if (!side) return fail('INVALID_INPUT', `${hole}: column D is the midline — not Rt or Lt`);
   const act = activeSlots(s).filter((x) => x.hole === hole);
@@ -547,11 +566,7 @@ export function toggleAnchor(s: CaseState, hole: string): Result {
   if (act.every((x) => x.implanted)) return fail('SLOT_IMPLANTED', `${hole} is already implanted`);
   const cur = (s.anchors ?? []).find((a) => a.side === side);
   const next = clone(s);
-  if (cur?.hole === hole) {
-    next.anchors = (s.anchors ?? []).filter((a) => a.side !== side);
-    return { ok: true, state: commitUndoable(s, next, 'ANCHOR_CLEAR', { side, hole }, { side, hole: null }) };
-  }
-  next.anchors = [...(s.anchors ?? []).filter((a) => a.side !== side && a.hole !== hole), { side, hole, status: 'PLANNED' as const }]
+  next.anchors = [...(s.anchors ?? []).filter((a) => a.side !== side), { side, hole, status: 'PLANNED' as const }]
     .sort((a, b) => a.side.localeCompare(b.side));
   return { ok: true, state: commitUndoable(s, next, 'ANCHOR_SET', { side, hole: cur?.hole ?? null }, { side, hole }) };
 }
@@ -593,10 +608,22 @@ export function movePosition(s: CaseState, slotId: string, hole: string, reason?
   const atHole = activeSlots(s).filter((x) => x.hole === norm);
   if (atHole.some((x) => !x.implanted)) return fail('SLOT_OCCUPIED', `${norm} already has a needle that is not implanted`);
   if (atHole.length && !implantPhase) return fail('SLOT_OCCUPIED', `${norm} is occupied`);
-  if ((s.anchors ?? []).some((a) => a.hole === slot.hole && a.status === 'INSERTED')) return fail('INVALID_INPUT', `${slot.hole} holds an inserted anchoring needle`);
+  // The inserted anchoring needle itself is in the patient. Once it is implanted, another needle at that hole is a top-up and may move.
+  const isTopUp = activeSlots(s).some((x) => x.hole === slot.hole && x.implanted);
+  if (!isTopUp && (s.anchors ?? []).some((a) => a.hole === slot.hole && a.status === 'INSERTED')) return fail('INVALID_INPUT', `${slot.hole} holds an inserted anchoring needle`);
   const next = clone(s);
   const ns = next.slots.find((x) => x.id === slotId)!;
-  if (!implantPhase) next.anchors = (next.anchors ?? []).map((a) => (a.hole === slot.hole ? { ...a, hole: norm } : a)); // anchor follows its needle
+  // Planning: a planned anchor follows its needle and takes the side of the new column. On D (no side), or when that side
+  // already has another anchor, the mark is cleared (the UI warns). An INSERTED anchor belongs to its hole and stays.
+  let anchorChange: { from: AnchorNeedle; to: AnchorNeedle | null } | undefined;
+  const moved = implantPhase ? undefined : next.anchors?.find((a) => a.hole === slot.hole && a.status === 'PLANNED');
+  if (moved) {
+    const others = next.anchors!.filter((a) => a !== moved);
+    const side = anchorSideFor(norm);
+    const to = side && !others.some((a) => a.side === side) ? { ...moved, hole: norm, side } : null;
+    next.anchors = (to ? [...others, to] : others).sort((a, b) => a.side.localeCompare(b.side));
+    anchorChange = { from: moved, to };
+  }
   const topUp = atHole.length > 0;
   let renumbered: Record<string, string> | undefined;
   if (topUp) {
@@ -611,7 +638,7 @@ export function movePosition(s: CaseState, slotId: string, hole: string, reason?
     ok: true,
     state: commitUndoable(s, next, topUp ? 'MOVE_TO_IMPLANTED_POSITION' : 'MOVE_POSITION',
       { slot: slot.displayNumber, hole: slot.hole, needle: slot.assignedPhysicalId ?? null },
-      { slot: ns.displayNumber, hole: norm, needle: slot.assignedPhysicalId ?? null, topUp: topUp ? atHole.map((x) => x.assignedPhysicalId) : undefined, renumbered },
+      { slot: ns.displayNumber, hole: norm, needle: slot.assignedPhysicalId ?? null, topUp: topUp ? atHole.map((x) => x.assignedPhysicalId) : undefined, renumbered, anchorChange },
       reason ?? (topUp ? 'Seed top-up at an implanted position (number kept)' : 'Position moved — display numbers updated by position')),
   };
 }
@@ -633,7 +660,7 @@ export function setNeedleStatus(s: CaseState, needleId: string, status: Exclude<
 
 export function undo(s: CaseState): Result {
   const top = s.undoStack[s.undoStack.length - 1];
-  if (!top) return fail('NOTHING_TO_UNDO', 'Nothing to undo (implanted / locked records cannot be undone)');
+  if (!top) return fail('NOTHING_TO_UNDO', '되돌릴 작업이 없습니다 (단계 전환, 케이스 불러오기, Lock 이전의 편집은 되돌릴 수 없음)');
   if (activeVersion(s).status === 'LOCKED' && top.action !== 'LOCK') return fail('PLAN_LOCKED', 'Plan is LOCKED');
   const next = clone(s);
   next.undoStack.pop();

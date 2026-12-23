@@ -26,6 +26,17 @@ describe('readable audit summaries', () => {
   });
 });
 
+describe('anchor changes in a move', () => {
+  it('names the new side, or that the mark was cleared', () => {
+    const s = ok(toggleAnchor(buildDemoCase(), 'b1.5'));
+    const id = activeSlots(s).find((x) => x.hole === 'b1.5')!.id;
+    const line = (hole: string) => { const e = ok(movePosition(s, id, hole)).audit.at(-1)!; return auditText(e.action, e.after); };
+    expect(line('f2.0')).toContain('⚓Rt → ⚓Lt f2.0');
+    expect(line('A1.5')).toContain('⚓Rt A1.5');
+    expect(line('D1.0')).toContain('⚓Rt 앵커 해제');
+  });
+});
+
 describe('replay of records made before snapshots', () => {
   it('shows needle numbers on the rebuilt pre-plan and the current state on the last step', async () => {
     const { replayFrames } = await import('./domain/replay');
