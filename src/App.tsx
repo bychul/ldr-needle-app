@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
-  addSlotWithNeedle, activeSlots, activeVersion, allocationCsv, assignNeedle, candidatesFor, createPlanVersion, diffVersions, lockPlan, markImplanted, markImplantedQuick, toggleAnchor, insertAnchor, pendingAnchors, suggestAnchors, anchorSideFor, anchorAt, anchorSideLabel, movePosition, planSummary, implantQueue, setPhase,
+  addSlotWithNeedle, activeSlots, activeVersion, allocationCsv, assignNeedle, candidatesFor, createPlanVersion, diffVersions, lockPlan, markImplanted, markImplantedQuick, toggleAnchor, insertAnchor, pendingAnchors, misplacedAnchors, suggestAnchors, anchorSideFor, anchorAt, anchorSideLabel, movePosition, planSummary, implantQueue, setPhase,
   removePosition, replaceNeedle, setNeedleStatus, setPlanReviewed, swapAllocations, totals, undo, redo,
   type ReconItem, type RemoveDisposition, type SlotDraft,
 } from './domain/actions';
@@ -87,8 +87,8 @@ export default function App() {
     ?? (slots.find((x) => x.id === selectedId && !x.implanted) ?? firstPending)?.id;
 
   const [confirming, setConfirming] = useState(false);
-  // 확정 → 시술: anchor check + tray-order offer first (ConfirmFlow); an incomplete plan goes straight to the refusal.
-  const startConfirm = () => (activeSlots(state).some((x) => !x.assignedPhysicalId) || ((state.anchors ?? []).length && !proposeTrayOrder(state).length) ? switchPhase('IMPLANT') : setConfirming(true));
+  // 확정 → 시술: anchor check + tray-order offer first (ConfirmFlow); an incomplete plan or a wrong Rt/Lt anchor goes straight to the refusal.
+  const startConfirm = () => (activeSlots(state).some((x) => !x.assignedPhysicalId) || ((state.anchors ?? []).length && !proposeTrayOrder(state).length) || misplacedAnchors(state).length ? switchPhase('IMPLANT') : setConfirming(true));
   const confirmWith = (items: ReorderItem[]) => {
     setConfirming(false);
     if (!items.length) return switchPhase('IMPLANT');
@@ -154,7 +154,15 @@ export default function App() {
       quick(swapAllocations(state, fromId, target.slotId, undefined, A), to.assignedPhysicalId ? `Swapped #${from.assignedPhysicalId} ⇄ #${to.assignedPhysicalId}` : `Moved #${from.assignedPhysicalId} → slot ${to.displayNumber}`);
       setSelectedId(target.slotId);
     } else {
-      quick(movePosition(state, fromId, target.hole), `#${from.assignedPhysicalId} → ${target.hole} · 화면번호 갱신`);
+      const r = movePosition(state, fromId, target.hole);
+      if (quick(r, `#${from.assignedPhysicalId} → ${target.hole} · 화면번호 갱신`) && r.ok) {
+        // The move onto D, or to a side that already has an anchor, clears the anchor mark: say so.
+        const lost = (state.anchors ?? []).find((a) => a.hole === from.hole && a.status === 'PLANNED');
+        if (phase === 'PLANNING' && lost && !anchorAt(r.state, target.hole)) {
+          const side = anchorSideFor(target.hole);
+          flash(`⚠ ⚓${anchorSideLabel(lost.side)} 앵커 해제됨 (${from.hole} → ${target.hole}: ${side ? `${anchorSideLabel(side)} 쪽에 이미 앵커 있음` : 'D열은 앵커 불가'}) · 필요하면 다시 지정하세요`, 'warn');
+        }
+      }
     }
   };
   const run = (r: Result, okMsg?: string) => {
@@ -271,7 +279,7 @@ export default function App() {
                 {topUp && phase === 'IMPLANT' && <TopUpMenu state={state} slotId={topUp.slotId} at={topUp.at} close={() => setTopUp(null)}
                   onMove={(hole) => { const s = slots.find((x) => x.id === topUp.slotId)!; setTopUp(null); quick(movePosition(state, s.id, hole), `#${s.assignedPhysicalId} → ${hole} (이식된 위치 보충) · 화면번호 ${s.displayNumber} 유지`); }} />}
                 {pop && <QuickMenu state={state} target={pop.target} at={pop.at} close={() => setPop(null)}
-                  onAnchor={(hole) => { const side = anchorSideFor(hole)!; quick(toggleAnchor(state, hole), (state.anchors ?? []).some((a) => a.hole === hole) ? `⚓ ${anchorSideLabel(side)} 앵커링 해제 (${hole})` : `⚓ ${anchorSideLabel(side)} 앵커링 니들 → ${hole}`); }}
+                  onAnchor={(hole) => { const side = anchorAt(state, hole)?.side ?? anchorSideFor(hole)!; quick(toggleAnchor(state, hole), (state.anchors ?? []).some((a) => a.hole === hole) ? `⚓ ${anchorSideLabel(side)} 앵커링 해제 (${hole})` : `⚓ ${anchorSideLabel(side)} 앵커링 니들 → ${hole}`); }}
                   onRemove={(slotId, id) => { if (quick(removePosition(state, slotId), id ? `Removed position (#${id} → Available) · numbers updated` : 'Position removed · numbers updated')) setSelectedId(undefined); }}
                   onPick={(n) => {
                     if ('hole' in pop.target) {
@@ -440,9 +448,9 @@ function QuickMenu({ state, target, at, close, onRemove, onPick, onImplant, onAn
             const other = side ? (state.anchors ?? []).find((a) => a.side === side && a.hole !== slot.hole) : undefined;
             return (
               <div className="qm-anchor" role="group" aria-label="Anchoring needle">
-                {side ? (
+                {side || on ? (
                   <label className={on ? 'on' : ''}>
-                    <input type="checkbox" checked={on} onChange={() => onAnchor(slot.hole)} /> ⚓ 앵커링 니들 ({anchorSideLabel(side)}){rec ? <span className="muted small"> 추천</span> : null}
+                    <input type="checkbox" checked={on} onChange={() => onAnchor(slot.hole)} /> ⚓ 앵커링 니들 ({side ? anchorSideLabel(side) : 'D열 불가 · 해제하세요'}){rec ? <span className="muted small"> 추천</span> : null}
                   </label>
                 ) : <span className="muted small">⚓ D열(중앙)은 Rt/Lt 앵커로 지정할 수 없습니다.</span>}
                 {side && !on && other && <span className="muted small">현재 {anchorSideLabel(side)} 앵커 {other.hole} → 이 위치로 바뀝니다</span>}

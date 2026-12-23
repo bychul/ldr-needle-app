@@ -594,6 +594,50 @@ describe('anchoring needles (chosen in planning, anchored first in implant)', ()
     s = ok(removePosition(s, activeSlots(s).find((x) => x.hole === 'A1.5')!.id));
     expect(s.anchors).toEqual([]);
   });
+  it('anchor moved across the midline takes the new side; onto D or an occupied side it is cleared; undo restores it', () => {
+    const rt = ok(toggleAnchor(demo(), 'b1.5'));
+    let s = ok(movePosition(rt, slotNo(rt, 11).id, 'f2.0'));
+    expect(s.anchors).toEqual([{ side: 'R', hole: 'f2.0', status: 'PLANNED' }]);
+    expect(ok(undo(s)).anchors).toEqual(rt.anchors);
+    s = ok(movePosition(rt, slotNo(rt, 11).id, 'D1.0'));
+    expect(s.anchors).toEqual([]);
+    expect(s.audit.at(-1)!.after).toMatchObject({ anchorChange: { from: { side: 'L', hole: 'b1.5' }, to: null } });
+    const both = ok(toggleAnchor(rt, 'e1.5'));
+    s = ok(movePosition(both, slotNo(both, 11).id, 'f2.0'));
+    expect(s.anchors).toEqual([{ side: 'R', hole: 'e1.5', status: 'PLANNED' }]);
+    expect(ok(undo(s)).anchors).toEqual(both.anchors);
+  });
+  it('an older saved case with a wrong Rt/Lt anchor cannot go to implant until it is unticked and set again', () => {
+    for (const hole of ['e1.5', 'D1.0']) {
+      let s = demo();
+      if (hole === 'D1.0') s = ok(movePosition(s, slotNo(s, 11).id, hole));
+      s = { ...s, anchors: [{ side: 'L', hole, status: 'PLANNED' }] };
+      const r = setPhase(s, 'IMPLANT');
+      expect(r.ok ? '' : r.error.message).toContain(`⚓Rt ${hole}`);
+      s = ok(toggleAnchor(s, hole));
+      expect(s.anchors).toEqual([]);
+      expect(setPhase(s, 'IMPLANT').ok).toBe(true);
+    }
+    // already inserted: kept, only the label is corrected
+    const ins = ok(setPhase({ ...demo(), anchors: [{ side: 'L', hole: 'e1.5', status: 'INSERTED' }] }, 'IMPLANT'));
+    expect(ins.anchors).toEqual([{ side: 'R', hole: 'e1.5', status: 'INSERTED' }]);
+  });
+  it('a top-up needle on an implanted anchor hole can be moved again; the anchor stays, and cannot move before it is implanted', () => {
+    let s = ok(setPhase(ok(toggleAnchor(demo(), 'b1.5')), 'IMPLANT'));
+    s = ok(insertAnchor(s, 'L'));
+    const planning = ok(setPhase(s, 'PLANNING'));
+    expect(movePosition(planning, slotNo(planning, 11).id, 'A1.5').ok).toBe(false);
+    s = ok(markImplantedQuick(s, slotNo(s, 11).id));
+    s = ok(addSlotWithNeedle(s, 'A1.0', '22'));
+    const top = () => activeSlots(s).find((x) => x.assignedPhysicalId === '22')!;
+    s = ok(movePosition(s, top().id, 'b1.5'));
+    const back = ok(setPhase(s, 'PLANNING'));
+    for (const from of [s, back]) {
+      const m = ok(movePosition(from, top().id, 'A1.0'));
+      expect(m.anchors).toEqual([{ side: 'L', hole: 'b1.5', status: 'INSERTED' }]);
+      expect(activeSlots(m).find((x) => x.assignedPhysicalId === '22')!.hole).toBe('A1.0');
+    }
+  });
   it('implant: Rt then Lt "Anchored", then display order from 1; at the anchor hole a normal Implanted', () => {
     let s = ok(toggleAnchor(ok(toggleAnchor(demo(), 'e1.5')), 'b1.5'));
     s = ok(setPhase(s, 'IMPLANT'));
