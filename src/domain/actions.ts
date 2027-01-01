@@ -683,6 +683,22 @@ export function redo(s: CaseState): Result {
   return { ok: true, state: next };
 }
 
+/**
+ * Implant phase, after Undo / Redo: the position the call-out should show (user 2027-01-01). An undone implant goes back
+ * to that needle, so it is not skipped after a double tap; a redone one moves on to the next pending needle, as the
+ * Implanted button does. undefined: no implant record changed — leave the call-out where it is.
+ */
+export function callOutAfterHistory(before: CaseState, after: CaseState): string | undefined {
+  if (after.phase !== 'IMPLANT') return undefined;
+  const was = new Map(activeSlots(before).map((x) => [x.id, x.implanted]));
+  const q = implantQueue(after);
+  const undone = q.find((x) => !x.implanted && was.get(x.id));
+  if (undone) return undone.id;
+  const redone = q.find((x) => x.implanted && was.get(x.id) === false);
+  if (!redone) return undefined;
+  return (q.find((x) => !x.implanted && x.displayNumber > redone.displayNumber) ?? q.find((x) => !x.implanted) ?? redone).id;
+}
+
 export function setPlanReviewed(s: CaseState, reviewers: [string, string]): Result {
   const v = activeVersion(s);
   if (v.status === 'LOCKED' || v.status === 'REVIEWED') return fail('INVALID_INPUT', `${v.label} is already ${v.status}`);
