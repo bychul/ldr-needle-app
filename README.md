@@ -59,7 +59,7 @@ npm run build:single   # dist-single/index.html : 단일 파일 미리보기
 3. **제거**: 할당된 원 탭 → Remove allocation → 처리 선택(미이식·정상 → Available 복귀 / 격리 / 개봉·손상 / 폐기).
 4. **교체**: Replace needle → 호환 needle 칩 탭. plan 번호와 seed 수는 그대로, 원 안 번호만 바뀜.
 5. **맞교환**: Swap with… → 두 번째 원 탭. 양방향 호환성 검사, 전부 성공하거나 전부 취소.
-6. **이식 기록**: `Implanted` 한 번 탭으로 즉시 기록(2인 확인 없음, 사용자 요청). 이식된 needle은 제거·교체·이동 불가. 잘못 누른 경우 Undo(기록 남음). Lock 버튼은 현재 화면에서 제거됨(코드에는 남아 있음).
+6. **이식 기록**: `Implanted` 한 번 탭으로 즉시 기록(2인 확인 없음, 사용자 요청). 이식된 needle은 제거·교체·이동 불가. 잘못 누른 경우 Undo(기록 남음). 시술 단계에서 이식을 Undo하면 호출도 그 니들로 돌아가고, Redo하면 다음 니들로 넘어감. Lock 버튼은 현재 화면에서 제거됨(코드에는 남아 있음).
 7. **플랜 변경(시나리오 C/E)**: TPS에서 승인·재출력된 plan을 Review Changes 표에 입력 → 새 버전(DRAFT) 생성. hole 기준으로 기존 할당을 이어받고, 맞지 않는 미이식 needle은 Available로 돌려보내며 결과를 대조 목록으로 보여줌. 2인 REVIEWED 후에 이식 가능.
 
 ## 소스 주문용 PDF 익명화 (anonymize.html)

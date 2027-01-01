@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   addSlotWithNeedle, activeSlots, activeVersion, allocationCsv, assignNeedle, candidatesFor, createPlanVersion, diffVersions, lockPlan, markImplanted, markImplantedQuick, toggleAnchor, insertAnchor, pendingAnchors, misplacedAnchors, suggestAnchors, anchorSideFor, anchorAt, anchorSideLabel, movePosition, planSummary, implantQueue, setPhase,
-  removePosition, replaceNeedle, setNeedleStatus, setPlanReviewed, swapAllocations, totals, undo, redo,
+  removePosition, replaceNeedle, setNeedleStatus, setPlanReviewed, swapAllocations, totals, undo, redo, callOutAfterHistory,
   type ReconItem, type RemoveDisposition, type SlotDraft,
 } from './domain/actions';
 import type { CaseState, DomainError, NeedleStatus, PhysicalNeedle, PlanSlot, Result } from './domain/types';
@@ -175,6 +175,15 @@ export default function App() {
     return r.ok;
   };
 
+  /** Undo / Redo: when an implant record changes, the call-out follows it. */
+  const stepHistory = (r: Result) => {
+    if (run(r) && r.ok) {
+      const id = callOutAfterHistory(state, r.state);
+      if (id) setSelectedId(id);
+    }
+    setToast(undefined);
+  };
+
   const tapSlot = (id: string, at?: Anchor) => {
     const s = slots.find((x) => x.id === id);
     if (!s) return;
@@ -262,8 +271,8 @@ export default function App() {
           : <button onClick={() => switchPhase('PLANNING')}>← 계획<span className="tb-lbl"> 수정</span></button>}
         <span className="tb-spacer" />
         <span className={`tb-chip ${t.reconciles ? 'c-ok' : 'c-bad'}`} title="Implant seed totals">{t.reconciles ? `✓ ${t.totalImplantSeeds}` : '✗ totals'}</span>
-        <button onClick={() => (run(undo(state)), setToast(undefined))} disabled={!state.undoStack.length} title={state.undoStack.at(-1)?.action} aria-label="Undo">↶<span className="tb-lbl"> Undo</span></button>
-        <button onClick={() => (run(redo(state)), setToast(undefined))} disabled={!state.redoStack?.length} title={state.redoStack?.at(-1)?.action} aria-label="Redo">↷<span className="tb-lbl"> Redo</span></button>
+        <button onClick={() => stepHistory(undo(state))} disabled={!state.undoStack.length} title={state.undoStack.at(-1)?.action} aria-label="Undo">↶<span className="tb-lbl"> Undo</span></button>
+        <button onClick={() => stepHistory(redo(state))} disabled={!state.redoStack?.length} title={state.redoStack?.at(-1)?.action} aria-label="Redo">↷<span className="tb-lbl"> Redo</span></button>
         </>)}
       </div>
 

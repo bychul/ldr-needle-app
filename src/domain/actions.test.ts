@@ -5,7 +5,7 @@ const buildDemoCase = () => demo({ preallocate: false });
 import {
   toggleAnchor, insertAnchor, pendingAnchors, anchorSideFor,
   addSlotWithNeedle, removePosition, activeSlots, assignNeedle, candidatesFor, createPlanVersion, diffVersions, draftsFromActive, lockPlan, markImplanted,
-  removeAllocation, replaceNeedle, setNeedleStatus, swapAllocations, totals, undo, redo, markImplantedQuick, setPhase, planSummary, implantQueue, validateSlotDrafts, suggestAnchors, anchorAt, anchorSideLabel, movePosition,
+  removeAllocation, replaceNeedle, setNeedleStatus, swapAllocations, totals, undo, redo, markImplantedQuick, setPhase, planSummary, implantQueue, validateSlotDrafts, suggestAnchors, anchorAt, anchorSideLabel, movePosition, callOutAfterHistory,
 } from './actions';
 import type { CaseState, Result } from './types';
 
@@ -802,5 +802,32 @@ describe('tray-order: only tray-lowering changes', () => {
     ]);
     const r = ok(applyNeedleOrder(s, proposeTrayOrder(s)));
     expect(proposeTrayOrder(r)).toEqual([]);
+  });
+});
+
+describe('call-out after Undo / Redo of an implant (user 2027-01-01)', () => {
+  it('goes back to the undone needle, and on to the next one after Redo', () => {
+    let s = ok(setPhase(demo(), 'IMPLANT'));
+    for (const n of [1, 2, 3]) s = ok(markImplantedQuick(s, slotNo(s, n).id)); // #3 by a double tap
+    const u = ok(undo(s));
+    expect(callOutAfterHistory(s, u)).toBe(slotNo(u, 3).id);
+    const u2 = ok(undo(u));
+    expect(callOutAfterHistory(u, u2)).toBe(slotNo(u2, 2).id);
+    const r = ok(redo(u2));
+    expect(callOutAfterHistory(u2, r)).toBe(slotNo(r, 3).id);
+  });
+  it('an undone implant out of order returns to that needle, not the first pending one', () => {
+    let s = ok(setPhase(demo(), 'IMPLANT'));
+    s = ok(markImplantedQuick(s, slotNo(s, 5).id));
+    const u = ok(undo(s));
+    expect(callOutAfterHistory(s, u)).toBe(slotNo(u, 5).id);
+  });
+  it('leaves the call-out alone when no implant record changed', () => {
+    let s = ok(toggleAnchor(demo(), 'b1.5'));
+    expect(callOutAfterHistory(s, ok(undo(s)))).toBeUndefined(); // planning
+    s = ok(insertAnchor(ok(setPhase(s, 'IMPLANT')), 'L'));
+    expect(callOutAfterHistory(s, ok(undo(s)))).toBeUndefined(); // anchor only
+    const h = ok(addSlotWithNeedle(s, 'D5.0', '22'));
+    expect(callOutAfterHistory(h, ok(undo(h)))).toBeUndefined(); // added position removed again
   });
 });
